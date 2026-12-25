@@ -1,5 +1,7 @@
 // 자동 확정 범위는 이 다섯 조합의 미확인 항목으로 한정한다.
 // 원문은 보내지 않는다. 서버·앱·수집기가 같은 출처와 값 검사를 수행한다.
+import { departmentPages } from './schoolSources.ts'
+
 export const watchedMajors = ['배터리반도체융합산업전공','AI빅데이터전공','스마트푸드테크산업전공','상담심리전공']
 export const watchTargets = [
   ...watchedMajors.map(department => ({ department, year:2026 })),
@@ -31,6 +33,7 @@ export type CohortWatch = {
 function allowedSource(entry: Scope, url:string) {
   const nursing = entry.year === 2017
   if (nursing && url === nursingPage) return true
+  if (departmentPages.some(p=>p.url===url && p.department===entry.department)) return true
   const law = /^https:\/\/rule\.konkuk\.ac\.kr\/lmxsrv\/law\/lawFullContent\.do\?SEQ=(193|409|410|411)&SEQ_HISTORY=([1-9]\d{0,8})$/.exec(url)
   if (law) {
     const seq = Number(law[1]) as keyof typeof initialRevisions

@@ -37,3 +37,28 @@ export const sources: [string,string,number,number,number][] = [
   ['국제교류','int',80,7,1],
 ]
 export const schoolBoards = sources.map(([department,host,menu,site,seq])=>({department,host,menu,site,seq}))
+
+// 학교가 학과 공지와 별도로 운영하는 학부 자료실·교육과정 게시판.
+const archives: [string,number,number][] = [
+  ['beauty',190,2], ['biomedchem',280,6], ['biomedchem',310,8], ['biomedchem',320,9],
+  ['biomedchem',330,10], ['biotech',290,4], ['biz',180,4], ['chemistry',190,5],
+  ['cs',90,1], ['cs',220,8], ['dongwha',190,4], ['fashion',140,1], ['fashion',180,5],
+  ['fire',170,3], ['foodbio',240,2], ['formativeart',140,1], ['interior',160,1],
+  ['interior',170,4], ['int',230,5], ['kkubme',210,5], ['kkubme',240,7], ['kkubme',250,8],
+  ['kkuid',180,1], ['kkuid',210,4], ['kuell',200,5], ['masscom',270,5],
+  ['mediacontents',140,1], ['sports',410,9], ['trade',210,5], ['visualad',140,4],
+  ['visualad',170,3], ['www',1880,29],
+]
+export const archiveBoards = archives.map(([host,menu,seq])=>{
+  const parent=schoolBoards.find(b=>b.host===host)!
+  return {...parent,department:host==='www'?'학사공지':parent.department,menu,seq}
+})
+
+const pages: [string,number,string][] = [
+  ['police',200,'경찰학과'], ['kuell',130,'영어문화학과'], ['nursing',110,'간호학과'],
+  ['nursing',170,'간호학과'], ['kle',130,'배터리반도체융합산업전공'], ['kle',160,'스마트푸드테크산업전공'],
+  ['kle',190,'AI빅데이터전공'], ['kle',270,'상담심리전공'], ['kle',280,'다문화·한국어교육전공'], ['kle',290,'창업경영전공'],
+]
+export const departmentPages = pages.map(([host,menu,department])=>({
+  department,url:'https://'+host+'.kku.ac.kr/cms/FR_CON/index.do?MENU_ID='+menu,
+}))

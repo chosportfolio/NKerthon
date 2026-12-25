@@ -5,7 +5,8 @@ import { allProgramRows, validProgramFeed } from '../src/features/schedule/data/
 import { handbookSources } from '../src/features/schedule/data/graduationRequirementData.ts'
 import seed from '../server/program-seed.json' with {type:'json'}
 import { boards, extraBoards } from './program-boards.mjs'
-import { collectAcademic } from './program-academic.mjs'
+import { collectAcademic, publicReader } from './program-academic.mjs'
+import { weeklyPass, weeklySources } from './program-weekly.mjs'
 import { articles, isRelevant, parseNotices, parseSelection } from './program-notices.mjs'
 import { readAttachments, buildBook } from './program-handbooks.mjs'
 import { collectCohorts } from './program-cohorts.mjs'
@@ -27,7 +28,7 @@ async function readArticles(board,search='전공') {
   return list.sort(byNewest)
 }
 
-export async function collectPrograms(previous, {read=readArticles, attachments=readAttachments, targets=boards, watch=collectCohorts, now=Date.now()}={}) {
+export async function collectPrograms(previous, {read=readArticles, attachments=readAttachments, targets=boards, watch=collectCohorts, weekly=false, now=Date.now()}={}) {
   if (previous && !validProgramFeed(previous)) throw Error('이전 자료의 형식 확인 필요')
   const books = new Map(previous?.books.map(item=>[item.year,item]))
   const selections = new Map(previous?.selections.map(item=>[term(item),item]))
@@ -133,19 +134,23 @@ export async function collectPrograms(previous, {read=readArticles, attachments=
   }
   await Promise.all([run(),run()])
   if (!successes) throw Error('수집 실패. 기존 자료를 유지합니다.')
+  const full=targets===boards && read===readArticles
+  const pass=weeklyPass({now,previous,enabled:full && weekly})
+  const readPublic=full ? publicReader(fetch,undefined,pass) : undefined
+  await weeklySources({posts,monitored,pass,now,warn})
   const cohorts = ['nursing','kle'].every(host=>targets.some(b=>b.host===host))
-    ? await watch(previous?.cohorts,monitored,{now,warn,onLaw:law=>laws.push(law)}) : previous?.cohorts
+    ? await watch(previous?.cohorts,monitored,{now,warn,readPublic,onLaw:law=>laws.push(law)}) : previous?.cohorts
   const publishedBooks=[...books.values()].sort((a,b)=>a.year-b.year)
   let academic=previous?.academic
-  if(targets===boards && read===readArticles) {
+  if(full) {
     const general=boards.find(b=>b.menu===1740)
     for (const [board,search] of [...extraBoards.map(b=>[b,'']), ...['','수강신청','졸업','대체','학칙'].map(q=>[general,q])]) {
       try {posts.push(...await read(board,search))}
       catch(e) {warn(board.department+' '+board.menu+' '+search,e)}
     }
-    academic=await collectAcademic(academic,{posts,rows:allProgramRows(publishedBooks),laws,now,warn})
+    academic=await collectAcademic(academic,{posts,rows:allProgramRows(publishedBooks),laws,now,warn,pass,readPublic})
   }
-  const data = {version:1,checkedAt:now,...(cohorts && {cohorts}),...(academic && {academic}),books:publishedBooks,
+  const data = {version:1,checkedAt:now,...(pass.report && {weekly:pass.report}),...(cohorts && {cohorts}),...(academic && {academic}),books:publishedBooks,
     selections:[...selections.values()].sort((a,b)=>term(a).localeCompare(term(b))),
     notices:[...notices.values()].flat().sort((a,b)=>byNewest(a,b) || a.url.localeCompare(b.url)),
     problems:[...problems].sort()}
@@ -156,7 +161,7 @@ export async function collectPrograms(previous, {read=readArticles, attachments=
 if (import.meta.main) {
   const output = 'tmp/program-updates.json'
   const previous = existsSync(output) ? JSON.parse(readFileSync(output,'utf8')) : seed
-  const data = await collectPrograms(previous)
+  const data = await collectPrograms(previous,{weekly:process.env.PROGRAM_WEEKLY==='true'})
   mkdirSync(dirname(output),{recursive:true})
   writeFileSync(output+'.tmp',JSON.stringify(data)+'\n')
   renameSync(output+'.tmp',output)

@@ -2,6 +2,11 @@ name: Refresh KUSTOM program requirements
 
 on:
   workflow_dispatch:
+    inputs:
+      weekly:
+        description: '학과 자료실·이전 공지·이미지까지 추가 점검'
+        type: boolean
+        default: true
   push:
     branches: [main]
     paths:
@@ -11,6 +16,8 @@ on:
       - 'scripts/read-program-pdf.py'
       - 'scripts/read-cohort-document.py'
       - 'scripts/read-program-xlsx.py'
+      - 'scripts/read-program-ocr.py'
+      - 'tests/program-weekly.test.mjs'
       - 'tests/cohort-updates.test.mjs'
       - 'tests/academic-updates.test.mjs'
       - 'scripts/validate-program-feed.mjs'
@@ -22,6 +29,12 @@ on:
   schedule:
     # 매일 06:37 KST
     - cron: '37 21 * * *'
+    # 월요일 09:00 KST
+    - cron: '0 0 * * 1'
+
+env:
+  # 수집기 변경을 배포할 때도 주간 경로를 한 번 실행해 검증한다.
+  PROGRAM_WEEKLY: ${{ github.event.schedule == '0 0 * * 1' || github.event_name == 'push' || inputs.weekly == true }}
 
 permissions:
   contents: read
@@ -34,7 +47,7 @@ jobs:
   collect:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v4
@@ -46,6 +59,15 @@ jobs:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
       - run: python -m pip install "requests>=2.32,<3" "beautifulsoup4>=4.12,<5" "lxml>=5,<7" "pypdf>=5,<7" "olefile==0.47" "openpyxl>=3.1,<4"
+      - name: Prepare Korean scan reader
+        if: env.PROGRAM_WEEKLY == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng poppler-utils
+          python -m pip install "Pillow>=11,<14"
+          tesseract --list-langs | grep -Fx kor
+          tesseract --list-langs | grep -Fx eng
+          pdftoppm -v
       - name: Restore the last validated snapshot
         run: |
           mkdir -p tmp
@@ -54,7 +76,10 @@ jobs:
             git fetch --depth=1 origin refs/heads/program-updates
             git show FETCH_HEAD:programs-v1.json > tmp/program-updates.json
           fi
-      - run: npm run programs:sync
+      - name: Test weekly review and daily retention
+        run: node --test tests/program-weekly.test.mjs
+      - name: Check public rules and course changes
+        run: npm run programs:sync
       - run: node --test tests/program-exceptions.test.mjs tests/program-updates.test.mjs tests/cohort-updates.test.mjs tests/academic-updates.test.mjs
       - uses: actions/upload-artifact@v4
         with:

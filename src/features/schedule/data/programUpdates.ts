@@ -31,7 +31,12 @@ export type ProgramBook = {
   rows: CreditRow[]
   courses: Record<string, RequiredMajorCourse[]>
 }
+export type WeeklyReview = {
+  checkedAt:number; boardPages:number; departmentPages:number; archivePosts:number
+  scanned:number; agreed:number; held:number; applied:number
+}
 export type ProgramFeed = {
+  weekly?: WeeklyReview
   version: 1
   checkedAt: number
   books: ProgramBook[]
@@ -90,6 +95,12 @@ export function allProgramRows(books:ProgramBook[]) {
   return [...defaults.filter(row=>!years.has(row.year)),...books.flatMap(b=>b.rows)]
 }
 
+function validWeekly(w:WeeklyReview,checkedAt:number) {
+  return Object.keys(w).length===8 && Number.isSafeInteger(w.checkedAt) && w.checkedAt>0 && w.checkedAt<=checkedAt &&
+    [w.boardPages,w.departmentPages,w.archivePosts,w.scanned,w.agreed,w.held,w.applied].every(n=>number(n,100000)) &&
+    w.boardPages>0 && w.departmentPages>0 && w.agreed+w.held===w.scanned
+}
+
 // 같은 검증을 수집 단계, 서버 저장 전, 브라우저 적용 전에 각각 수행한다.
 export function validProgramFeed(value: unknown): value is ProgramFeed {
   const data = value as ProgramFeed
@@ -99,6 +110,7 @@ export function validProgramFeed(value: unknown): value is ProgramFeed {
       new Set(data.books.map(book => book.year)).size === data.books.length &&
       array(data.problems, 100) && data.problems.every(item => text(item,120)) &&
       (data.cohorts === undefined || validCohortWatch(data.cohorts)) &&
+      (data.weekly === undefined || (!!data.academic && validWeekly(data.weekly,data.checkedAt))) &&
       (data.academic === undefined || validAcademicData(data.academic,allProgramRows(data.books))) &&
       array(data.selections, 100) && new Set(data.selections.map(s=>s.year+'-'+s.semester)).size === data.selections.length &&
       data.selections.every(item => year(item.year) && [1,2].includes(item.semester) &&

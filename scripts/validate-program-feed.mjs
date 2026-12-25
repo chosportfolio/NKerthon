@@ -5,8 +5,15 @@ const data = JSON.parse(raw)
 if (Buffer.byteLength(raw) > 1500000 || !validProgramFeed(data) || Date.now()-data.checkedAt > 3600000) {
   throw Error('갱신 데이터 검증 실패')
 }
+if (process.env.PROGRAM_WEEKLY==='true' && data.weekly?.checkedAt!==data.checkedAt) throw Error('주간 원문 점검 누락')
 const summary = [
   '### 졸업 및 다전공·부전공 기준 갱신',
+  ...(data.weekly ? [
+    '주간 원문 점검 '+new Date(data.weekly.checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST',
+    '추가 게시판 '+data.weekly.boardPages+'페이지, 학과 안내 '+data.weekly.departmentPages+'곳, 추가 공지 '+data.weekly.archivePosts+'건',
+    '이미지·스캔 '+data.weekly.scanned+'건 중 두 판독 일치 '+data.weekly.agreed+'건, 판독 보류 '+data.weekly.held+'건',
+    '점검 중 새로 반영한 학번별 규칙 '+data.weekly.applied+'건',
+  ] : []),
   ...(data.academic ? [
     '입학연도·학과 '+Object.values(data.academic.coverage).reduce((a,b)=>a+b,0)+'개 조합, 의과대학 규정 '+data.academic.medicine,
     '명칭변경 '+(data.academic.workbook?.rows.length ?? 0)+'건, 추적 자료 '+data.academic.sources.length+'건',

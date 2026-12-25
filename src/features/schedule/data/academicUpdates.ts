@@ -1,5 +1,5 @@
 import { validAssessment, type Resolution } from './cohortUpdates.ts'
-import { schoolBoards } from './schoolSources.ts'
+import { archiveBoards, departmentPages, schoolBoards } from './schoolSources.ts'
 
 export type ChangeRow = [string,number,string,string,string,string]
 export type Workbook = {url:string; date:string; rows:ChangeRow[]}
@@ -16,14 +16,14 @@ export type AcademicData = {
   coverage:Record<string,number>
 }
 
-const schoolUrls=schoolBoards.map(({host,menu,site,seq})=>
+const schoolUrls=[...schoolBoards,...archiveBoards].map(({host,menu,site,seq})=>
   'https://'+host+'.kku.ac.kr/cms/FR_CON/BoardView.do?MENU_ID='+menu+'&SITE_NO='+site+'&BOARD_SEQ='+seq+'&BBS_SEQ=')
 export const medicalList='https://medicine.kku.ac.kr/PostList.do?boardSeq=26&menuSeq=72'
 export const medicalPost='https://medicine.kku.ac.kr/PostView.do?boardSeq=26&menuSeq=72&seq='
 export const csPage='https://cs.kku.ac.kr/cms/FR_CON/index.do?MENU_ID=100'
 const numeric=(s:string)=>/^[1-9]\d{0,11}$/.test(s)
 export const registry=(s:string)=>/^https:\/\/rule\.konkuk\.ac\.kr\/lmxsrv\/law\/lawFullContent\.do\?SEQ=(193|409|410|411|414)&SEQ_HISTORY=[1-9]\d{0,8}$/.test(s)
-const trusted=(s:string)=>s===csPage || registry(s) ||
+const trusted=(s:string)=>s===csPage || registry(s) || departmentPages.some(p=>p.url===s) ||
   [...schoolUrls,medicalPost].some(prefix=>s.startsWith(prefix) && numeric(s.slice(prefix.length)))
 const safeName=(s:string)=>typeof s==='string' && s.length>0 && s.length<=100 && !/[<>\n\r@]|https?:|01\d[- ]?\d{3,4}[- ]?\d{4}/i.test(s)
 const validDate=(date:string)=>/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))

@@ -129,7 +129,7 @@ async function regulation(seq,watch,request,decode,today,add,replace,onLaw) {
 }
 
 // 각 출처를 독립적으로 재확인한다. 조회 오류나 목록에서 밀려난 공지는 이전 판정을 보존한다.
-export async function collectCohorts(previous,lists,{now=Date.now(),request=fetch,decode=readDocument,warn=()=>{},onLaw}={}) {
+export async function collectCohorts(previous,lists,{now=Date.now(),request=fetch,decode=readDocument,warn=()=>{},onLaw,readPublic}={}) {
   const today=day(now)
   const watch={revisions:{...initialRevisions,...previous?.revisions}, entries:[]}
   const findings=new Map(watchTargets.map(t=>[t.department,[]]))
@@ -160,15 +160,23 @@ export async function collectCohorts(previous,lists,{now=Date.now(),request=fetc
     const targets=watchTargets.filter(t=>board(t)===host)
     if (!lists.has(host)) { unavailable.add(host); continue }
     for (const post of lists.get(host)) {
+      if (post.url===nursingPage) continue // 학과 표는 위에서 입학연도별 문장으로 검사한다.
       const tracked=targets.filter(t=>old(t.department)?.url===post.url)
       const heading=compact(post.title)
       const body=compact(post.body ?? '')
       const mentions=targets.some(t=>body.includes(t.department)) && relevance.test(body)
-      if (!tracked.length && ((!relevance.test(heading) && !mentions) || post.date>today ||
+      if (!post.reference && !tracked.length && ((!relevance.test(heading) && !mentions) || post.date>today ||
           (post.date<'2026-12-26' && !/(?:17|26)학(?:번|년도)|17년입학/.test(heading+body)))) continue
       try {
-        const text=await article(post,request,decode)
+        const doc=readPublic ? await readPublic(post,true) : undefined
+        const text=readPublic ? doc && !doc.blocked ? post.title+'\n'+doc.body : null : await article(post,request,decode)
         for (const target of targets) {
+          if (post.reference && post.department!==target.department) continue
+          const before=old(target.department)
+          if (doc?.prior && before?.url===post.url && before.status==='applied') {
+            add(target,post.url,before.result)
+            continue
+          }
           const answer=classifyText(target,text ?? post.title)
           if (answer) add(target,post.url,text ? answer : 'review')
           else if (tracked.includes(target)) add(target,post.url,'review')

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { digestOf as hash, inlineMedia } from './program-weekly.mjs'
 import { Parser } from 'htmlparser2'
 import { initialRevisions, rulePage, watchTargets } from '../src/features/schedule/data/cohortUpdates.ts'
 import { csPage, medicalList, medicalPost, validAcademicValue, validWorkbook } from '../src/features/schedule/data/academicUpdates.ts'
@@ -7,7 +7,6 @@ import { compact } from './program-cohort-rules.mjs'
 import { parsePolicy, parseAnnouncement, isCandidate } from './program-academic-rules.mjs'
 import { readWorkbook, workbookRows } from './program-workbook.mjs'
 
-const hash = text=>createHash('sha256').update(text).digest('hex')
 const registryRoot='https://rule.konkuk.ac.kr/lmxsrv/law/'
 const schoolFile='https://www.kku.ac.kr/cms/FR_CON/BoardView.do?MENU_ID=1740&SITE_NO=2&BOARD_SEQ=18&BBS_SEQ='
 const firstFile=schoolFile+'120132'
@@ -87,17 +86,27 @@ async function medicalBoard(request) {
   return posts
 }
 
-async function readPost(post,request,decode) {
+async function readPost(post,request,decode,pass) {
   if(post.url.startsWith(medicalPost)) {
     const html=(await bytes(request,post.url)).toString()
     const body=html.match(/class="board-view-con view-content">([\s\S]+?)<div class="board-view-bot"/)?.[1]
     if(!body || /접근 권한이 없습니다/.test(body)) return
     return {body:content(body).join('\n'),blocked:/<img\b|[Ff]ileDown|attachment/i.test(body)}
   }
-  const files=await linkedFiles(request,post.url)
+  const files=post.reference ? [] : await linkedFiles(request,post.url)
   if (!files) return
-  const texts=[post.body],hashes=[]
-  let blocked=post.shortened || /<img\b/i.test(post.html) || files.length!==post.files || files.length>4
+  const texts=[post.body],hashes=[],media=[]
+  let blocked=!!post.shortened || files.length!==post.files || files.length>4
+  if (/<img\b/i.test(post.html)) {
+    try {
+      const images=await inlineMedia(post,request)
+      if (!images.length) blocked=true
+      for(const data of images) {hashes.push(hash(data)); media.push(data)}
+    } catch(e) {
+      if (!/이미지/.test(e.message)) throw e
+      blocked=true
+    }
+  }
   for(const f of files.slice(0,4)) {
     if (!/\.(hwpx?|pdf|xlsx|png|jpe?g)(?:$|\()/i.test(f.name)) {blocked=true;continue}
     // 학과 게시판의 대용량 요람 사본은 본교 요람 수집기와 중복된다.
@@ -115,14 +124,44 @@ async function readPost(post,request,decode) {
       data=await bytes(request,f.url)
     }
     hashes.push(hash(data))
+    if (/\.(png|jpe?g)(?:$|\()/i.test(f.name)) {media.push(data);continue}
     try {
       const text=/\.xlsx/i.test(f.name)
         ? readWorkbook(data).flatMap(s=>s.rows.map(r=>r.join(' '))).join('\n')
         : decode(data).body
-      texts.push(text)
-    } catch {blocked=true}
+      if (/\.pdf/i.test(f.name) && compact(text).length<20) media.push(data)
+      else texts.push(text)
+    } catch {
+      if (data.subarray(0,5).toString()==='%PDF-') media.push(data)
+      else blocked=true
+    }
   }
-  return {blocked,body:texts.join('\n'),hashes}
+  const body=texts.join('\n')
+  const digest=hash(JSON.stringify([post.title,post.html??'',body,hashes,!!(blocked || media.length)]))
+  const scanned=[]
+  if (!blocked && media.length && pass?.enabled) {
+    for(const data of media) {
+      const text=await pass.recognize(data)
+      if (!text) break
+      scanned.push(text)
+    }
+  }
+  return {blocked:blocked || scanned.length!==media.length,body:[body,...scanned].join('\n'),digest,
+    media:media.length>0,hashes}
+}
+
+// 같은 원문을 특수 학번과 전체 학과 수집기에서 공유한다. 판독 결과 본문은 외부로 보내지 않는다.
+export function publicReader(request=fetch,decode=readDocument,pass) {
+  const shared=new Map()
+  return async (post,remember=false)=>{
+    if (shared.has(post.url)) return shared.get(post.url)
+    const doc=await readPost(post,request,decode,pass)
+    if (!doc) return
+    doc.digest??=hash(JSON.stringify([post.title,post.html??'',doc.body,doc.hashes,doc.blocked]))
+    if (doc.media && doc.blocked) doc.prior=pass?.retain(post.url,doc.digest)
+    if (remember) shared.set(post.url,doc)
+    return doc
+  }
 }
 
 // 3836호 글로컬 별표 2의 단순 행. 타 학과 개정 시 기존 학과의 상세 내규를 지우지 않는다.
@@ -170,7 +209,8 @@ export function parseLaw({seq,id,lines,date,appendix},rows,today) {
   return rules
 }
 
-export async function collectAcademic(previous,{posts,rows,laws,now,warn,request=fetch,decode=readDocument}) {
+export async function collectAcademic(previous,{posts,rows,laws,now,warn,request=fetch,decode=readDocument,pass,
+  readPublic=publicReader(request,decode,pass)}) {
   const today=dateOf(now)
   const sources=new Map(previous?.sources.map(s=>[s.url,s]))
   const coverage={}
@@ -202,22 +242,24 @@ export async function collectAcademic(previous,{posts,rows,laws,now,warn,request
   } catch(e) {warn('컴퓨터공학과 대체과목표',e)}
   try { posts.push(...await medicalBoard(request)) } catch(e) {warn('의과대학 공지',e)}
   const queue=[...new Map(posts.map(p=>[p.url,p])).values()].filter(p=>
-    p.date<=today && (sources.has(p.url) || isCandidate(p.title) ||
+    p.date<=today && (p.reference || sources.has(p.url) || isCandidate(p.title) ||
       (isCandidate(p.body??'') && /교육과정|교과목|전공|학사|학번/.test(p.title))))
   const run=async()=>{
     while (queue.length) {
       const p=queue.shift(),{url,date}=p
       const old=sources.get(url)
       try {
-        const doc=await readPost(p,request,decode)
-        const digest=hash(JSON.stringify([p.title,p.html??'',doc?.body,doc?.hashes,doc?.blocked]))
+        const doc=await readPublic(p)
+        const digest=doc?.digest ?? hash(JSON.stringify([p.title,p.html??'',null,null,null]))
+        if (doc?.prior?.rules.length) continue
         const department=['학사공지','평생교육학부','의과대학','국제교류'].includes(p.department)?'':p.department
         const rules=doc && !doc.blocked ? parseAnnouncement({title:p.title,body:doc.body,department,rows}) : []
-        const changed=old ? old.digest!==digest : !!previous
-        const review=!rules.length && (changed || !!old?.review)
+        const changed=old ? old.digest!==digest : !!previous && !p.reference && (!pass?.enabled || p.date>=dateOf(now-7*86400000))
+        if (pass?.enabled && rules.length && (changed || !old?.rules.length)) pass.report.applied+=rules.length
+        const review=!rules.length && (changed || !!old?.review || !!old?.rules.length)
         if (review && old?.rules.length) for (const {department,year} of old.rules)
           rules.push({department,year,value:{kind:'review'}})
-        sources.set(url,{url,date,digest,review,rules})
+        sources.set(url,{url,date:p.reference && old && !changed ? old.date : date,digest,review,rules})
       } catch(e) {
         warn('학과 공지 '+new URL(url).hostname.split('.')[0]+' '+url.split('=').at(-1),e)
         if (!old) sources.set(url,{url,date,digest:hash(p.title),review:true,rules:[]})
