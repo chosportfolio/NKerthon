@@ -64,7 +64,7 @@ export function readScan(data) {
 export function weeklyPass({now,enabled,previous,ocr=readScan}) {
   const old=new Map(previous?.academic?.sources.map(s=>[s.url,s]))
   const report=enabled ? {checkedAt:now,boardPages:0,departmentPages:0,archivePosts:0,
-    scanned:0,agreed:0,held:0,applied:0} : previous?.weekly
+    scanned:0,agreed:0,held:0,applied:0,reviewUrls:[]} : previous?.weekly
   const seen=new Map()
   async function recognize(data) {
     if (!enabled) return

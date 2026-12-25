@@ -51,12 +51,33 @@ test('주간 판독 결과는 다음 일일 수집에도 유지하고 같은 주
 test('두 인식 결과에서 학수번호 하나라도 다르거나 비공개인 글은 반영하지 않는다',async()=>{
   const denied=await collect(null,true,'A',async()=>[line,line.replace('12263','12268')])
   assert.equal(denied.weekly.held,1)
+  assert.deepEqual(denied.weekly.reviewUrls,[url])
+  assert.ok(validProgramFeed(denied))
+  for (const reviewUrls of [[url,url],['https://example.com/fake'],[csPage+'4']])
+    assert.equal(validProgramFeed({...denied,weekly:{...denied.weekly,reviewUrls}}),false)
+  assert.deepEqual((await collect(denied,false,'A')).weekly,denied.weekly)
   assert.equal(academicFor(denied.academic,dept,2024).pairs.length,0)
   const read=publicReader(async()=>new Response('읽기 권한이 없습니다. BBS_SEQ=77777'))
   assert.equal(await read(post),undefined)
   for(const src of ['https://example.com/a.png','//www.kku.ac.kr'+path,'/admin','/directFile/attach/smartEditor/a.svg','data:text/html;base64,QQ=='])
     assert.throws(()=>imageRefs('<img src="'+src+'">',url))
   assert.deepEqual(imageRefs(post.html,url),[new URL(path,url).href])
+})
+
+test('용량이 큰 사진은 공지 조회 장애와 구분하여 공개 글 주소만 보완 점검에 넘긴다',async()=>{
+  const pass=weeklyPass({enabled:true,now})
+  const fallback=requestFor('image')
+  const request=async(u,options)=>u===new URL(path,url).href
+    ? new Response('large',{headers:{'Content-Length':'14544806'}}) : fallback(u,options)
+  const warnings=[]
+  const academic=await collectAcademic(null,{now,pass,request,warn:name=>warnings.push(name),
+    posts:[{...post,body:line}],rows,laws:[]})
+  assert.equal(warnings.some(s=>s.startsWith('학과 공지')),false)
+  assert.deepEqual(pass.report.reviewUrls,[url])
+  assert.equal(pass.report.scanned,0)
+  assert.equal(academicFor(academic,dept,2024).pairs.length,0)
+  const broken=publicReader(async()=>new Response('failed',{status:503}))
+  await assert.rejects(()=>broken(post),/공개 자료 조회 실패/)
 })
 
 test('주간에는 추가 자료실·이전 페이지와 전공별 페이지를 읽고 일일 수집에서는 건너뛴다',async()=>{

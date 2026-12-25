@@ -103,7 +103,7 @@ async function readPost(post,request,decode,pass) {
       if (!images.length) blocked=true
       for(const data of images) {hashes.push(hash(data)); media.push(data)}
     } catch(e) {
-      if (!/이미지/.test(e.message)) throw e
+      if (!/이미지|크기 초과/.test(e.message)) throw e
       blocked=true
     }
   }
@@ -251,6 +251,8 @@ export async function collectAcademic(previous,{posts,rows,laws,now,warn,request
       try {
         const doc=await readPublic(p)
         const digest=doc?.digest ?? hash(JSON.stringify([p.title,p.html??'',null,null,null]))
+        // 판독하지 못한 첨부의 주소나 본문 대신 검증된 학교 게시물 주소만 보완 점검에 넘긴다.
+        if (pass?.enabled && doc?.blocked) pass.report.reviewUrls.push(url)
         if (doc?.prior?.rules.length) continue
         const department=['학사공지','평생교육학부','의과대학','국제교류'].includes(p.department)?'':p.department
         const rules=doc && !doc.blocked ? parseAnnouncement({title:p.title,body:doc.body,department,rows}) : []
@@ -267,5 +269,6 @@ export async function collectAcademic(previous,{posts,rows,laws,now,warn,request
     }
   }
   await Promise.all([run(),run()])
+  if (pass?.enabled) pass.report.reviewUrls.sort()
   return {medicine,coverage,...(workbook && {workbook}),sources:[...sources.values()].sort((a,b)=>a.url.localeCompare(b.url))}
 }

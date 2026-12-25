@@ -34,6 +34,7 @@ export type ProgramBook = {
 export type WeeklyReview = {
   checkedAt:number; boardPages:number; departmentPages:number; archivePosts:number
   scanned:number; agreed:number; held:number; applied:number
+  reviewUrls?:string[]
 }
 export type ProgramFeed = {
   weekly?: WeeklyReview
@@ -95,8 +96,13 @@ export function allProgramRows(books:ProgramBook[]) {
   return [...defaults.filter(row=>!years.has(row.year)),...books.flatMap(b=>b.rows)]
 }
 
-function validWeekly(w:WeeklyReview,checkedAt:number) {
-  return Object.keys(w).length===8 && Number.isSafeInteger(w.checkedAt) && w.checkedAt>0 && w.checkedAt<=checkedAt &&
+function validWeekly(w:WeeklyReview,checkedAt:number,academic:AcademicData) {
+  if (w.reviewUrls!==undefined) {
+    if (!array(w.reviewUrls,2500) || new Set(w.reviewUrls).size!==w.reviewUrls.length) return false
+    const published=new Set(academic.sources.map(s=>s.url))
+    if (!w.reviewUrls.every(url=>published.has(url))) return false
+  }
+  return Object.keys(w).length===(w.reviewUrls===undefined?8:9) && Number.isSafeInteger(w.checkedAt) && w.checkedAt>0 && w.checkedAt<=checkedAt &&
     [w.boardPages,w.departmentPages,w.archivePosts,w.scanned,w.agreed,w.held,w.applied].every(n=>number(n,100000)) &&
     w.boardPages>0 && w.departmentPages>0 && w.agreed+w.held===w.scanned
 }
@@ -110,8 +116,8 @@ export function validProgramFeed(value: unknown): value is ProgramFeed {
       new Set(data.books.map(book => book.year)).size === data.books.length &&
       array(data.problems, 100) && data.problems.every(item => text(item,120)) &&
       (data.cohorts === undefined || validCohortWatch(data.cohorts)) &&
-      (data.weekly === undefined || (!!data.academic && validWeekly(data.weekly,data.checkedAt))) &&
       (data.academic === undefined || validAcademicData(data.academic,allProgramRows(data.books))) &&
+      (data.weekly === undefined || (!!data.academic && validWeekly(data.weekly,data.checkedAt,data.academic))) &&
       array(data.selections, 100) && new Set(data.selections.map(s=>s.year+'-'+s.semester)).size === data.selections.length &&
       data.selections.every(item => year(item.year) && [1,2].includes(item.semester) &&
         official(item.url,'1740') && text(item.title,250) && typeof item.sameField === 'boolean' &&

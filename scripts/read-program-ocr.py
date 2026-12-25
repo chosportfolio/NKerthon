@@ -67,6 +67,14 @@ def process(raw):
 if __name__ == "__main__":
     texts = [[], []]
     for page in process(sys.stdin.buffer.read(LIMIT + 1)):
-        for bucket, layout in zip(texts, ("6", "11")):
-            bucket.append(recognize(page, layout))
+        # Compare a uniform text block with a variable-size column. Sparse
+        # mode can reorder Korean table cells, so use it only for a missing pass.
+        for bucket, layout in zip(texts, ("6", "4")):
+            try:
+                text = recognize(page, layout)
+            except (ValueError, subprocess.CalledProcessError):
+                if layout == "6":
+                    raise
+                text = recognize(page, "11")
+            bucket.append(text)
     print(json.dumps(["\n".join(t) for t in texts], ensure_ascii=False))

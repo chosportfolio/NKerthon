@@ -13,6 +13,10 @@ const summary = [
     '추가 게시판 '+data.weekly.boardPages+'페이지, 학과 안내 '+data.weekly.departmentPages+'곳, 추가 공지 '+data.weekly.archivePosts+'건',
     '이미지·스캔 '+data.weekly.scanned+'건 중 두 판독 일치 '+data.weekly.agreed+'건, 판독 보류 '+data.weekly.held+'건',
     '점검 중 새로 반영한 학번별 규칙 '+data.weekly.applied+'건',
+    ...(data.weekly.reviewUrls ? [
+      '첨부·본문 보완 점검 대상 '+data.weekly.reviewUrls.length+'건',
+      ...data.weekly.reviewUrls.slice(0,150).map(url=>'- [공개 자료 대조]('+url+')'),
+    ] : []),
   ] : []),
   ...(data.academic ? [
     '입학연도·학과 '+Object.values(data.academic.coverage).reduce((a,b)=>a+b,0)+'개 조합, 의과대학 규정 '+data.academic.medicine,

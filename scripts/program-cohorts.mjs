@@ -36,7 +36,10 @@ export async function bytes(request,url,body) {
   const limit = body || url.includes('/ajaxFile/') ? 16*1024*1024 : 4*1024*1024
   const res=await request(url,{redirect:'error',signal:AbortSignal.timeout(22000),
     ...(body && {method:'POST',body:new URLSearchParams(body)})})
-  if (!res.ok || Number(res.headers.get('content-length'))>limit) throw Error('공개 자료 조회 실패')
+  if (!res.ok || Number(res.headers.get('content-length'))>limit) {
+    await res.body?.cancel().catch(()=>{})
+    throw Error(res.ok ? '공개 자료 크기 초과' : '공개 자료 조회 실패')
+  }
   const chunks=[]
   let size=0
   for await (const chunk of res.body) {
