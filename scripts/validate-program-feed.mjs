@@ -1,0 +1,16 @@
+import { readFileSync, appendFileSync } from 'node:fs'
+import { validProgramFeed } from '../src/features/schedule/data/programUpdates.ts'
+const raw = readFileSync('tmp/program-updates.json','utf8')
+const data = JSON.parse(raw)
+if (Buffer.byteLength(raw) > 1500000 || !validProgramFeed(data) || Date.now()-data.checkedAt > 3600000) {
+  throw Error('갱신 데이터 검증 실패')
+}
+const summary = [
+  '### 다전공·부전공 기준 갱신',
+  '내장본과 다른 요람 '+data.books.length+'건, 선발 기준 '+data.selections.length+'개 학기, 학과별 안내 '+data.notices.length+'건',
+  '원문 확인이 필요한 안내 '+data.notices.filter(n=>n.topic==='review').length+'건',
+  ...data.problems.map(name=>'- 직전 자료 유지 · '+name),
+].join('\n')+'\n'
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary)
+if (data.problems.length) console.warn('::warning::일부 게시판은 기존 규칙을 유지합니다. 작업 요약을 확인하세요.')
+console.log(summary)

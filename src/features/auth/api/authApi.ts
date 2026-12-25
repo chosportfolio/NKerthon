@@ -91,3 +91,5 @@ export function clearAuthToken() {
   localStorage.removeItem(persistentTokenKey)
   sessionStorage.removeItem(sessionTokenKey)
 }
+
+export function accountKey(userId: number) { return String(userId) }

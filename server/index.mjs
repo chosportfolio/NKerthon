@@ -1,3 +1,4 @@
+import { createProgramUpdates } from './program-updates.mjs'
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -128,7 +129,17 @@ function getSessionUser(request) {
   `).get(tokenHash, new Date().toISOString())
 }
 
+const programUpdates = createProgramUpdates(database)
+setInterval(() => { void programUpdates.refresh() }, 15 * 60_000).unref()
+
 async function handleApi(request, response, pathname) {
+  if (request.method === 'GET' && pathname === '/api/program-updates') {
+    const data = programUpdates.snapshot() ?? await programUpdates.refresh()
+    if (data) void programUpdates.refresh()
+    response.setHeader('Cache-Control', 'public, max-age=300')
+    return sendJson(response, data ? 200 : 503, data ?? {})
+  }
+
   if (request.method === 'POST' && pathname === '/api/signup') {
     const body = await readJson(request)
     const loginId = String(body.loginId ?? '').trim()

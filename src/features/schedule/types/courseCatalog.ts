@@ -1,4 +1,6 @@
-export type CatalogSemester = `${number}-${1 | 2}`
+import type { RegularTerm } from './schedule.ts'
+
+export type CatalogSemester = RegularTerm
 
 export type CatalogCourse = {
   id: string

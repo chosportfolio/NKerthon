@@ -42,7 +42,7 @@ function MainSection({
         />
       )}
       {activeTab === 'schedule' && (
-        <ScheduleSection userId={userId} department={department} studentNumber={studentNumber} />
+        <ScheduleSection key={userId} navigate={({ draft }) => onOpenAssistant(draft)} userId={userId} department={department} studentNumber={studentNumber} />
       )}
       {activeTab === 'assistant' && <AssistantSection initialPrompt={assistantPrompt} />}
       {activeTab === 'map' && <MapSection />}

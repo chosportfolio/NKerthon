@@ -1,13 +1,24 @@
+import { ChevronRight, Search, Star, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { loadCatalogManifest, loadCourseCatalog } from '../services/courseCatalog'
+import type { MajorCourseNote } from '../services/majorClassification'
+import { formatAcademicTerm, isSeasonalTerm } from '../constants/academicTerms'
 import type { CatalogCourse, CatalogSemester } from '../types/courseCatalog'
+import type { AcademicTerm, ScheduleCourse } from '../types/schedule'
+import { catalogClassification, catalogStatus, parseCatalogMeetings } from '../utils/courseMeetings'
+import { accountKey } from '../../auth/api/authApi'
 
 type CatalogCategory = 'major' | 'basic' | 'literacy' | 'advanced' | 'elective' | 'teaching' | 'elearning'
 
 type CourseCatalogBrowserProps = {
-  initialSemester: CatalogSemester
+  userId: number
+  schedule: ScheduleCourse[]
+  terms: AcademicTerm[]
+  initialSemester: AcademicTerm
+  initialQuery?: string
+  majorCourseNote?: MajorCourseNote
   onClose: () => void
-  onDirectAdd: () => void
+  onDirectAdd: (semester?: CatalogSemester) => void
   onSelect: (course: CatalogCourse, semester: CatalogSemester) => void
 }
 
@@ -25,26 +36,21 @@ const classificationByCategory: Partial<Record<CatalogCategory, string>> = {
   basic: '기초', literacy: '소양', advanced: '심화', elective: '자선', teaching: '교직',
 }
 
-const favoritesStorageKey = 'course-catalog-favorites'
-
 function uniqueSorted(values: string[]) {
   return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'))
 }
 
-function semesterLabel(key: string) {
-  const [year, semester] = key.split('-')
-  return `${year}년 ${semester}학기`
-}
-
-function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect }: CourseCatalogBrowserProps) {
-  const [semester, setSemester] = useState<CatalogSemester>(initialSemester)
+function CourseCatalogBrowser({ userId, schedule, terms, initialSemester, initialQuery = '', majorCourseNote, onClose, onDirectAdd, onSelect }: CourseCatalogBrowserProps) {
+  const favoritesStorageKey = 'course-catalog-favorites-' + accountKey(userId)
+  const [cacheError,setCacheError] = useState(false)
+  const [semester, setSemester] = useState<CatalogSemester>()
   const [semesters, setSemesters] = useState<CatalogSemester[]>([])
   const [courses, setCourses] = useState<CatalogCourse[]>([])
   const [category, setCategory] = useState<CatalogCategory | null>(null)
   const [college, setCollege] = useState('')
   const [department, setDepartment] = useState('')
   const [area, setArea] = useState('')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(initialQuery)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [favorites, setFavorites] = useState<Set<string>>(() => {
@@ -57,13 +63,14 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
   })
 
   const toggleFavorite = (key: string) => {
-    setFavorites((current) => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+    const next = new Set(favorites)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setFavorites(next)
+    try {
       localStorage.setItem(favoritesStorageKey, JSON.stringify([...next]))
-      return next
-    })
+      setCacheError(false)
+    } catch { setCacheError(true) }
   }
 
   const sortByFavorite = <T,>(items: T[], getKey: (item: T) => string) => (
@@ -71,16 +78,26 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
   )
 
   useEffect(() => {
+    let active = true
     loadCatalogManifest()
       .then((manifest) => {
-        const available = manifest.semesters.map((item) => item.key).reverse()
+        if (!active) return
+        const available = manifest.semesters.map(item => item.key).filter(key => terms.includes(key))
         setSemesters(available)
-        if (!available.includes(initialSemester) && available[0]) setSemester(available[0])
+        const initial = isSeasonalTerm(initialSemester) ? available.at(-1) : available.find(key => key === initialSemester)
+        setSemester(initial)
+        if (!initial) setLoading(false)
       })
-      .catch(() => setError('학기 목록을 불러오지 못했습니다.'))
-  }, [initialSemester])
+      .catch(() => {
+        if (!active) return
+        setError('학기 목록을 불러오지 못했습니다.')
+        setLoading(false)
+      })
+    return () => { active = false }
+  }, [initialSemester, terms])
 
   useEffect(() => {
+    if (!semester) return
     let active = true
     loadCourseCatalog(semester)
       .then((payload) => {
@@ -99,9 +116,9 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
     if (!category) return []
     if (category === 'elearning') return courses.filter((course) => course.isElearning)
     if (category === 'major') {
-      return courses.filter((course) => ['전필', '전선'].includes(course.classification) && !course.isElearning)
+      return courses.filter((course) => ['전필', '전선'].includes(course.classification))
     }
-    return courses.filter((course) => course.classification === classificationByCategory[category] && !course.isElearning)
+    return courses.filter((course) => catalogClassification(course).detail === classificationByCategory[category])
   }, [category, courses])
 
   const colleges = useMemo(() => uniqueSorted(categoryCourses.map((course) => course.college)), [categoryCourses])
@@ -111,30 +128,31 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
   )
   const areas = useMemo(() => uniqueSorted(categoryCourses.map((course) => course.area)), [categoryCourses])
 
+  const searchFields = useMemo(() => courses.map((course) =>
+    [course.name, course.professor, course.subjectCode, course.department, course.section].map((value) => value.replace(/\s/g,'').toLocaleLowerCase('ko')),
+  ), [courses])
+
   const visibleCourses = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('ko')
-    let filtered = normalized
-      ? courses.filter((course) => [course.name, course.professor, course.subjectCode, course.department]
-          .some((value) => value.toLocaleLowerCase('ko').includes(normalized)))
-      : categoryCourses
+    const normalized = query.replace(/\s/g,'').toLocaleLowerCase('ko')
+    if (normalized) return courses.filter((_, index) => searchFields[index].some((field) => field.includes(normalized)))
 
-    if (!normalized && category === 'major') {
+    if (category === 'major') {
       if (!college || !department) return []
-      filtered = filtered.filter((course) => course.college === college && course.department === department)
+      return categoryCourses.filter((course) => course.college === college && course.department === department)
     }
-    if (!normalized && ['basic', 'literacy', 'advanced'].includes(category ?? '')) {
+    if (['basic', 'literacy', 'advanced'].includes(category ?? '')) {
       if (!area) return []
-      filtered = filtered.filter((course) => course.area === area)
+      return categoryCourses.filter((course) => course.area === area)
     }
-    return filtered
-  }, [area, category, categoryCourses, college, courses, department, query])
+    return categoryCourses
+  }, [area, category, categoryCourses, college, courses, department, query, searchFields])
 
-  const resetPath = (nextCategory: CatalogCategory | null) => {
+  const resetPath = (nextCategory: CatalogCategory | null, nextQuery = '') => {
     setCategory(nextCategory)
     setCollege('')
     setDepartment('')
     setArea('')
-    setQuery('')
+    setQuery(nextQuery)
   }
 
   const showCourseList = Boolean(query.trim())
@@ -145,42 +163,46 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
   return (
     <section className="schedule-modal catalog-browser-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-title">
       <header className="catalog-header">
-        <button type="button" onClick={onClose} aria-label="닫기">×</button>
-        <div><span>시간표 만들기</span><h2 id="catalog-title">과목 찾아 추가</h2></div>
-        <button className="catalog-direct-button" type="button" onClick={onDirectAdd}>직접 추가</button>
+        <button type="button" onClick={onClose} aria-label="닫기"><X size={20} aria-hidden="true"/></button>
+        <div><span>시간표 만들기</span><h2 id="catalog-title">강의 검색</h2></div>
+        <button className="catalog-direct-button" type="button" onClick={() => onDirectAdd(semester)}>직접 추가</button>
       </header>
 
       <div className="catalog-toolbar">
-        <select value={semester} onChange={(event) => {
+        <select value={semester ?? ''} disabled={!semesters.length} onChange={(event) => {
           setLoading(true)
           setError('')
+          setCourses([])
           setSemester(event.target.value as CatalogSemester)
-          resetPath(null)
+          resetPath(null, query)
         }} aria-label="강의 개설 학기">
-          {(semesters.length ? semesters : [semester]).map((item) => <option key={item} value={item}>{semesterLabel(item)}</option>)}
+          {!semester && <option disabled value="">{formatAcademicTerm(initialSemester)}</option>}
+          {semesters.map((item) => <option key={item} value={item}>{formatAcademicTerm(item)}</option>)}
         </select>
         <label className="catalog-search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 5 5" /></svg>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="과목명, 교수명, 학수번호 검색" />
-          {query && <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기">×</button>}
+          <Search size={19} aria-hidden="true"/>
+          <input aria-label="강의 검색" disabled={!semester} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="과목명, 교수명, 학수번호 검색" />
+          {query && <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기"><X size={20} aria-hidden="true"/></button>}
         </label>
       </div>
 
       {!query && category && (
         <nav className="catalog-breadcrumb" aria-label="선택 경로">
-          <button type="button" onClick={() => resetPath(null)}>전체</button><span>›</span>
+          <button type="button" onClick={() => resetPath(null)}>전체</button><span><ChevronRight size={16} aria-hidden="true"/></span>
           <button type="button" onClick={() => resetPath(category)}>{categories.find((item) => item.key === category)?.label}</button>
-          {college && <><span>›</span><button type="button" onClick={() => { setDepartment(''); setCollege(college) }}>{college}</button></>}
-          {department && <><span>›</span><b>{department}</b></>}
-          {area && <><span>›</span><b>{area}</b></>}
+          {college && <><span><ChevronRight size={16} aria-hidden="true"/></span><button type="button" onClick={() => { setDepartment(''); setCollege(college) }}>{college}</button></>}
+          {department && <><span><ChevronRight size={16} aria-hidden="true"/></span><b>{department}</b></>}
+          {area && <><span><ChevronRight size={16} aria-hidden="true"/></span><b>{area}</b></>}
         </nav>
       )}
 
       <div className="catalog-scroll-area">
         {loading && <p className="catalog-status">강의 목록을 불러오는 중입니다.</p>}
         {error && <p className="catalog-status is-error">{error}</p>}
+        {!loading && !error && !semester && <p className="catalog-status">이 학기의 강의 목록이 없어요. ‘직접 추가’로 수업을 등록해 주세요.</p>}
+        {cacheError && <p role="alert">즐겨찾기를 기기에 저장하지 못했어요.</p>}
 
-        {!loading && !error && !query && !category && (
+        {semester && !loading && !error && !query && !category && (
           <div className="catalog-category-list">
             {sortByFavorite(categories, (item) => `category:${item.key}`).map((item) => (
               <div className="catalog-category-row" key={item.key}>
@@ -191,7 +213,7 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
                 />
                 <button className="catalog-row-select" type="button" onClick={() => resetPath(item.key)}>
                   <span><strong>{item.label}</strong><small>{item.caption}</small></span>
-                  <b>›</b>
+                  <b><ChevronRight size={16} aria-hidden="true"/></b>
                 </button>
               </div>
             ))}
@@ -208,23 +230,31 @@ function CourseCatalogBrowser({ initialSemester, onClose, onDirectAdd, onSelect 
           <CatalogOptionList title="영역을 선택하세요" values={areas} favoritePrefix={`${category}:area`} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={setArea} />
         )}
 
-        {!loading && showCourseList && (
+        {semester && !loading && !error && showCourseList && (
           <div className="catalog-course-list">
             <div className="catalog-result-heading"><strong>강의 {visibleCourses.length.toLocaleString()}개</strong><span>시간·강의실·교수 정보가 자동 적용됩니다.</span></div>
-            {visibleCourses.slice(0, 250).map((course) => (
-              <button type="button" onClick={() => onSelect(course, semester)} key={course.id}>
+            {visibleCourses.slice(0, 250).map((course) => {
+              const status = catalogStatus(course, semester, schedule)
+              const meetings = parseCatalogMeetings(course)
+              const note = majorCourseNote?.(course)
+              return <button type="button" onClick={() => onSelect(course, semester)} key={course.id} disabled={status==='registered'}>
                 <span className="catalog-course-main">
                   <strong>{course.name}</strong>
-                  <small>{course.professor || '담당교수 미정'}</small>
-                  <em>{course.sourceSchedule || [course.college, course.department].filter(Boolean).join(' · ') || '시간 미정'}</em>
+                  <small>{course.professor || '담당교수 미정'} · {course.subjectCode}{course.section && '–'+course.section}</small>
                 </span>
                 <span className="catalog-course-meta">
                   <b>{course.credits}학점</b>
                   <small>{course.classification}{course.area ? ` · ${course.area}` : ''}</small>
-                  <small>{course.subjectCode}-{course.section}</small>
                 </span>
+                <span className="catalog-times">
+                  {meetings.length ? meetings.map(({day,startTime,endTime,room})=>
+                    <span key={day+startTime+endTime+room}><b>{day} {startTime}–{endTime}</b> {room}</span>)
+                    : course.sourceSchedule || (course.isElearning ? '이러닝 · 시간 미지정' : '시간 미정')}
+                </span>
+                {status !== 'available' && <span className="catalog-status-label">{status === 'registered' ? '시간표에 등록됨' : '다른 분반 등록됨'}</span>}
+                {note && <span className="major-course-note">{note} · 개설 구분 {course.classification}</span>}
               </button>
-            ))}
+            })}
             {!visibleCourses.length && <p className="catalog-status">조건에 맞는 강의가 없습니다.</p>}
             {visibleCourses.length > 250 && <p className="catalog-limit-note">검색 결과가 많아 250개까지만 표시합니다. 검색어로 좁혀 주세요.</p>}
           </div>
@@ -243,7 +273,7 @@ function FavoriteButton({ active, label, onClick }: { active: boolean; label: st
       aria-label={`${label} ${active ? '상단 고정 해제' : '상단 고정'}`}
       aria-pressed={active}
     >
-      {active ? '★' : '☆'}
+      <Star size={19} aria-hidden="true" fill={active?'currentColor':'none'}/>
     </button>
   )
 }
@@ -269,7 +299,7 @@ function CatalogOptionList({ title, values, favoritePrefix, favorites, onToggleF
         return (
           <div className="catalog-option-row" key={value}>
             <FavoriteButton active={favorites.has(favoriteKey)} label={value} onClick={() => onToggleFavorite(favoriteKey)} />
-            <button className="catalog-row-select" type="button" onClick={() => onSelect(value)}><strong>{value}</strong><b>›</b></button>
+            <button className="catalog-row-select" type="button" onClick={() => onSelect(value)}><strong>{value}</strong><b><ChevronRight size={16} aria-hidden="true"/></b></button>
           </div>
         )
       })}

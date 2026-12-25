@@ -1,3 +1,11 @@
+.schedule-page .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.schedule-page {
+  --campus-bg: #f4f7f5;
+  --campus-muted: #63736b;
+  --campus-accent: #08734c;
+  --campus-mint: #e5f3eb;
+}
+
 .schedule-page {
   display: flex;
   height: 100%;
@@ -10,13 +18,39 @@
   box-sizing: border-box;
 }
 
+.schedule-save-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: #fff3dd;
+  color: #77501a;
+  font-size: 12px;
+}
+.grade-calculator-modal .schedule-save-notice { margin-inline: 18px; }
+.schedule-save-notice button { flex-shrink: 0; padding: 5px 9px; border: 0; border-radius: 7px; background: #fff; color: inherit; cursor: pointer; }
+.schedule-conflict { padding: 24px; box-sizing: border-box; text-align: center; color: #45534a; }
+.schedule-conflict strong { font-size: 18px; }
+.schedule-conflict p { margin: 0; line-height: 1.5; }
+.schedule-conflict-preview { width: 100%; max-height: 45%; overflow: auto; }
+.schedule-conflict-preview table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 12px; }
+.schedule-conflict-preview th { position: sticky; top: 0; background: #edf5ef; }
+.schedule-conflict-preview th, .schedule-conflict-preview td { padding: 10px; border-bottom: 1px solid #e5ece7; line-height: 1.5; overflow-wrap: anywhere; }
+.schedule-saving { position: absolute; right: 22px; bottom: 6px; font-size: 10px; color: #21643f; }
+.grade-calculator-modal .schedule-saving { position: static; display: block; text-align: right; margin: -12px 24px 4px; }
+
 .schedule-page-header {
   display: flex;
   margin-bottom: 13px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
+.schedule-page-header > div:first-child { min-width: 0; }
 
 .schedule-page-header h2 {
   margin: 4px 0 0;
@@ -25,8 +59,9 @@
 }
 
 .schedule-term-picker select {
+  max-width: 100%;
   margin-top: 4px;
-  padding: 2px 28px 2px 0;
+  padding: 2px 8px 2px 0;
   border: 0;
   outline: 0;
   color: #182019;
@@ -76,11 +111,14 @@
   box-shadow: 0 10px 30px rgb(24 66 45 / 5%);
 }
 
+.timetable-grid.with-saturday { --schedule-days: 6; }
+
 .timetable-grid {
   display: grid;
+  width: 100%;
   height: 100%;
-  min-width: 610px;
-  grid-template-columns: 38px repeat(5, minmax(0, 1fr));
+  min-width: 0;
+  grid-template-columns: 32px repeat(var(--schedule-days, 5), minmax(0, 1fr));
   grid-template-rows: 30px repeat(18, minmax(0, 1fr));
 }
 
@@ -247,8 +285,9 @@
   overflow: hidden;
 }
 
+.schedule-modal-overlay[hidden] { display: none; }
 .schedule-modal-overlay {
-  position: fixed;
+  position: absolute;
   top: 0;
   bottom: 0;
   left: 50%;
@@ -266,7 +305,7 @@
 
 .schedule-modal {
   width: min(100%, 560px);
-  max-height: min(760px, calc(100svh - 48px));
+  max-height: min(760px, 100%);
   overflow-y: auto;
   border-radius: 26px;
   background: #fff;
@@ -276,17 +315,18 @@
 
 .schedule-modal-stop {
   width: min(100%, 620px);
-  max-height: min(820px, calc(100svh - 48px));
+  height: 100%; display: grid; place-items: center; grid-template-rows: minmax(0,1fr);
+  max-height: min(820px, 100%);
 }
 
 .schedule-modal-stop > .schedule-modal {
   width: 100%;
-  max-height: inherit;
+  max-height: 100%;
 }
 
 .catalog-browser-modal {
   display: flex;
-  height: min(820px, calc(100svh - 48px));
+  height: min(820px, 100%);
   overflow: hidden;
   flex-direction: column;
 }
@@ -435,7 +475,8 @@
 
 .catalog-result-heading { display: flex; padding: 4px 2px 13px; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .catalog-result-heading strong { font-size: 14px; }
-.catalog-result-heading span { color: #919a94; font-size: 10px; text-align: right; }
+.catalog-result-heading span { color: #51665b; font-size: 12px; text-align: right; }
+.catalog-result-heading strong { flex:none; }
 .catalog-course-list > button {
   display: grid;
   width: 100%;
@@ -452,15 +493,40 @@
   cursor: pointer;
 }
 .catalog-course-list > button + button { margin-top: 8px; }
-.catalog-course-list > button:hover { border-color: #8dc6a0; background: #f8fcf9; }
+.catalog-course-list > button:enabled:hover { border-color: #8dc6a0; background: #f8fcf9; }
+.catalog-course-list > button:disabled { background:#f1f8f4; border-color:#b5daca; opacity:1; cursor:default; }
 .catalog-course-main,
 .catalog-course-meta { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.catalog-course-main strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-.catalog-course-main small { color: #59645c; font-size: 12px; }
-.catalog-course-main em { overflow: hidden; color: #929a95; font-size: 10px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.catalog-course-main strong { overflow-wrap:anywhere; font-size: 16px; }
+.catalog-course-main small { color: #506458; font-size: 12px; line-height:1.45; overflow-wrap:anywhere; }
+.catalog-course-list > button { grid-template-columns:minmax(0,1fr) minmax(0,30%); gap:9px; }
+.catalog-times, .catalog-status-label { grid-column:1/-1; font-size:13px; line-height:1.55; }
+.catalog-times { display:grid; gap:4px; padding-top:8px; border-top:1px solid #dfe9e3; color:#384d43; overflow-wrap:anywhere; }
+.catalog-times b { display:inline-block; font-weight:650; margin-right:5px; font-variant-numeric:tabular-nums; }
+.catalog-status-label { justify-self:start; color:#065b3b; background:#d9f2e6; padding:4px 9px; border-radius:8px; font-weight:700; }
+.major-course-note, .major-adjustments {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #eef8f2;
+  color: #146338;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.major-adjustments { margin-bottom: 10px; }
+.major-adjustments p { margin: 2px 0 0; }
+.grade-course-list article small.major-course-note {
+  padding: 0;
+  color: #146338;
+  background: none;
+  font-size: 12px;
+  font-weight: 650;
+}
 .catalog-course-meta { align-items: flex-end; text-align: right; }
 .catalog-course-meta b { color: #0d7b32; font-size: 12px; }
-.catalog-course-meta small { color: #929a95; font-size: 10px; white-space: nowrap; }
+.catalog-course-meta small { color: #506458; font-size: 12px; overflow-wrap:anywhere; }
 .catalog-status { margin: 0; padding: 70px 20px; color: #8d9690; text-align: center; font-size: 13px; }
 .catalog-status.is-error { color: #a33c3c; }
 .catalog-limit-note { margin: 14px 0 0; color: #8d9690; text-align: center; font-size: 10px; }
@@ -559,6 +625,7 @@
 }
 
 .schedule-form-wide { grid-column: 1 / -1; }
+.course-form-modal .seasonal-note { margin: -4px 0 0; font-size: 13px; color: var(--campus-accent); }
 .schedule-form-error { grid-column: 1 / -1; margin: 0; padding: 10px; border-radius: 10px; color: #a42d2d; background: #fff1f1; font-size: 12px; }
 .schedule-primary-button { height: 50px; border: 0; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #159341, #006b25); font-weight: 800; cursor: pointer; }
 
@@ -686,16 +753,47 @@
   box-shadow: 0 4px 14px rgb(26 70 43 / 9%);
 }
 
-.grade-summary div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.grade-summary div { display: flex; flex-wrap: wrap; align-items: baseline; align-content: start; gap: 4px; }
 .grade-summary span { width: 100%; color: #68726b; font-size: 11px; }
-.grade-summary strong { color: #e83d36; font-size: 24px; }
+.grade-summary strong { color: var(--campus-accent); font-size: 24px; }
 .grade-summary small { color: #9ba29e; font-size: 11px; }
+.grade-summary .grade-major-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: inherit;
+  padding-top: 10px;
+  border-top: 1px solid #dce5df;
+  font-size: 13px;
+}
+.grade-summary .grade-major-row span { font-size: 12px; white-space: nowrap; }
+.grade-summary .grade-major-row strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.grade-major-row button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 4px 0;
+  color: var(--campus-accent);
+  font-size: 12px;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
 
 .grade-term-tabs {
   display: flex;
   margin: 0 24px 22px;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.grade-regular-terms {
+  display: flex;
+  min-width: 0;
+  flex: 1;
   padding-bottom: 8px;
   overflow-x: auto;
+  scroll-snap-type: x mandatory;
   gap: 7px;
   scrollbar-width: thin;
 }
@@ -718,6 +816,17 @@
   font-weight: 800;
 }
 
+.grade-regular-terms button {
+  flex-basis: calc((100% - 14px) / 3);
+  padding-inline: 4px;
+  scroll-snap-align: start;
+  white-space: nowrap;
+}
+
+@media (max-width: 405px) {
+  .grade-regular-terms button { flex-basis: calc((100% - 7px) / 2); }
+}
+
 .term-grade-heading {
   display: flex;
   padding: 0 24px 15px;
@@ -729,6 +838,7 @@
 .term-grade-heading h3 { margin: 0 0 5px; font-size: 20px; }
 .term-grade-heading span { color: #808983; font-size: 12px; }
 .term-grade-heading span strong { color: #e83d36; }
+.term-grade-heading .term-major-summary { display: block; margin-top: 4px; color: var(--campus-muted); }
 .term-grade-heading > button {
   flex: 0 0 auto;
   padding: 10px 13px;
@@ -745,12 +855,20 @@
   display: grid;
   margin: 0 24px 22px;
   padding: 17px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  scroll-margin-top: 84px;
   border: 1px solid #dfe8e2;
   border-radius: 17px;
   background: #f8fbf9;
 }
+
+.grade-course-list > .grade-add-form { margin: 10px 0; border-color: #b4d8c6; }
+.grade-add-form header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.grade-add-form header strong { font-size: 16px; color: var(--campus-accent); }
+.grade-add-form header small { font-size: 12px; color: var(--campus-muted); }
+.grade-form-actions { display: flex; gap: 8px; }
+.grade-form-actions button[type="button"] { flex: 1; border: 1px solid #dce5df; border-radius: 12px; background: white; color: #41514a; font-weight: 650; }
 
 .grade-add-form label {
   display: flex;
@@ -760,14 +878,15 @@
 }
 
 .grade-add-form label span {
-  color: #626d65;
-  font-size: 11px;
-  font-weight: 800;
+  color: #52645a;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .grade-add-form input,
 .grade-add-form select {
   width: 100%;
+  min-width: 0;
   height: 42px;
   padding: 0 11px;
   border: 1px solid #dce5df;
@@ -783,7 +902,11 @@
 }
 
 .grade-add-wide { grid-column: 1 / -1; }
-.grade-add-submit { height: 44px; border: 0; border-radius: 12px; color: #fff; background: #087f2e; font-weight: 800; cursor: pointer; }
+.grade-add-submit:disabled { opacity: .5; cursor: default; }
+.grade-name-repair { display: flex; grid-column: 1 / -1; gap: 8px; }
+.grade-name-repair input { min-width: 0; flex: 1; border: 1px solid #dce5df; border-radius: 10px; padding: 0 10px; }
+.grade-name-repair button { background: #087346; color: white; border: 0; border-radius: 10px; padding: 10px; }
+.grade-add-submit { flex: 2; height: 44px; border: 0; border-radius: 12px; color: #fff; background: var(--campus-accent); font-weight: 800; cursor: pointer; }
 
 .grade-course-list { padding: 0 24px 26px; }
 .grade-list-heading { display: flex; margin-bottom: 10px; align-items: center; justify-content: space-between; }
@@ -791,16 +914,24 @@
 .grade-course-list article {
   display: grid;
   min-height: 66px;
-  grid-template-columns: 1fr 74px 32px;
+  grid-template-columns: minmax(0, 1fr) 76px 46px 46px;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  padding-block: 8px;
   border-bottom: 1px solid #edf0ee;
 }
+.grade-course-list .grade-edit:last-of-type { grid-column: span 2; }
 .grade-course-list article > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .grade-course-list article strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .grade-course-list article small { color: #8c958f; font-size: 11px; }
-.grade-course-list select { height: 38px; border: 1px solid #dce5df; border-radius: 10px; background: #fff; }
-.grade-course-list article > button { width: 30px; height: 30px; border: 0; border-radius: 9px; color: #a66; background: #fff1f1; cursor: pointer; }
+.grade-course-list article > select { height: 40px; border: 1px solid #dce5df; border-radius: 10px; background: #fff; }
+.grade-course-list article > button { height: 40px; border: 0; border-radius: 10px; font-size: 13px; font-weight: 650; }
+.grade-course-list .grade-edit { color: var(--campus-accent); background: var(--campus-mint); }
+.grade-course-list .grade-only-delete { color: #a43d3b; background: #fff1f1; }
+@media (max-width: 359px) {
+  .grade-course-list article { grid-template-columns: 1fr 64px 64px; }
+  .grade-course-list article > div { grid-column: 1 / -1; }
+}
 .empty-grade-list { margin: 0; padding: 42px 10px; color: #929a95; text-align: center; font-size: 13px; }
 
 .graduation-view {
@@ -816,7 +947,6 @@
   gap: 16px;
 }
 
-.graduation-profile-row > div,
 .graduation-profile-row label {
   display: flex;
   min-width: 0;
@@ -824,12 +954,14 @@
   gap: 5px;
 }
 
-.graduation-profile-row > div { flex: 1; }
+.graduation-profile-row label:first-child { flex: 1; }
+.graduation-profile-row label:last-child { flex-shrink: 0; }
 .graduation-profile-row span { color: #87908a; font-size: 10px; font-weight: 700; }
-.graduation-profile-row strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .graduation-profile-row select {
   height: 36px;
-  padding: 0 28px 0 11px;
+  min-width: 0;
+  text-overflow: ellipsis;
+  padding: 0 12px 0 10px;
   border: 1px solid #dce5df;
   border-radius: 10px;
   color: #263129;
@@ -850,6 +982,33 @@
 .graduation-status-card > span { display: block; margin-bottom: 8px; color: rgb(255 255 255 / 77%); font-size: 11px; font-weight: 700; }
 .graduation-status-card strong { font-size: 30px; line-height: 1; }
 .graduation-status-card small { color: rgb(255 255 255 / 74%); font-size: 13px; }
+.graduation-status-card > p { margin: 12px 0 0; font-size: 13px; font-weight: 700; }
+.primary-course-shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 11%);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+.primary-course-shortcut:hover { background: rgb(255 255 255 / 18%); }
+.primary-course-preview {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
 .graduation-status-track,
 .graduation-progress-track {
   height: 6px;
@@ -875,21 +1034,82 @@
 }
 
 .graduation-progress-item.is-featured { grid-column: 1 / -1; }
+.primary-major-details { margin-top: 10px; color: #40574a; font-size: 12px; line-height: 1.5; }
+.primary-major-details p { margin: 4px 0; word-break: keep-all; }
+.primary-major-details .graduation-source { display: inline-flex; align-items: center; gap: 3px; }
 .graduation-progress-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .graduation-progress-heading > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .graduation-progress-heading strong { font-size: 12px; }
 .graduation-progress-heading span { color: #8b948e; font-size: 9px; }
 .graduation-progress-heading b { flex: 0 0 auto; color: #0a7c33; font-size: 17px; }
 .graduation-progress-heading small { color: #9ca49f; font-size: 10px; font-weight: 500; }
+.additional-programs {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid #dce5df;
+  border-radius: 16px;
+  background: #f8fbf9;
+}
+.additional-programs h3 { margin: 0; font-size: 15px; }
+.program-update-status { margin: 6px 0; color: #486254; font-size: 12px; line-height: 1.6; }
+.program-update-status details { color: #754908; }
+.program-update-status summary { cursor: pointer; }
+.department-notices article > a { word-break: keep-all; overflow-wrap: anywhere; }
+.additional-programs p { margin: 6px 0 0; color: #52675a; font-size: 12px; line-height: 1.5; word-break: keep-all; }
+.additional-major { margin-top: 12px; }
+.additional-major + .additional-major { padding-top: 12px; border-top: 1px solid #dce5df; }
+.additional-major .graduation-profile-row { margin: 0; padding: 0; gap: 10px; }
+.additional-major .graduation-profile-row span { color: #40574a; font-size: 12px; }
+.additional-major .graduation-progress-heading { margin-top: 10px; }
+.additional-major .graduation-progress-heading strong { color: var(--campus-accent); font-size: 14px; }
+.additional-major .graduation-progress-heading span { color: var(--campus-muted); font-size: 12px; }
+.additional-major .graduation-progress-heading small { color: #52675a; font-size: 12px; }
+.additional-major .graduation-source { display: flex; width: fit-content; gap: 3px; align-items: center; margin-top: 3px; }
+.program-restriction, .department-notices article, .department-substitution {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #eaf4ef;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.program-restriction, .department-substitution { background: #fff4dd; color: #754908; }
+.program-restriction p, .department-substitution p { color: #694819; }
+.program-restriction label { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.program-restriction select { min-height: 36px; padding: 0 8px; border: 1px solid #dbcbaa; border-radius: 8px; background: white; }
+.department-notices article > a { display: flex; align-items: center; gap: 4px; color: #145e34; font-weight: 700; }
+.department-notices article > a svg { flex: none; }
+.department-notices p { color: #344d3e; }
+.department-route { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 10px; }
+.department-route strong { width: 100%; color: #344d3e; font-size: 12px; }
+.department-route span, .department-route button { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: #145e34; }
+.department-route button { border: 1px solid #c6dfcf; border-radius: 8px; background: white; min-height: 36px; padding: 5px 8px; }
+.additional-course-list { margin-top: 6px; padding: 12px; border-radius: 12px; background: #fff; border: 1px solid #e3e9e5; }
+.additional-course-heading { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; align-items: center; }
+.additional-course-heading h4 { margin: 0; font-size: 14px; }
+.additional-course-heading b { color: var(--campus-accent); font-size: 13px; }
+.major-course-list .required-course-grid { margin-top: 9px; }
+.major-course-list .required-course-grid > span { color: #354a3d; }
+.major-choice, .major-course-list details { margin-top: 12px; color: #344d3e; font-size: 13px; }
+.major-choice > span { display: block; margin-top: 3px; color: var(--campus-accent); }
+.major-course-list summary { cursor: pointer; padding: 6px 0; font-weight: 700; }
 .graduation-progress-track { margin-top: 10px; background: #e7ece9; }
 .graduation-progress-track span { background: linear-gradient(90deg, #20a24f, #0a7c33); }
 
 .required-course-section {
   margin-top: 15px;
+  scroll-margin-top: 92px;
   padding: 17px;
   border: 1px solid #e2e8e4;
   border-radius: 18px;
 }
+.required-course-section .required-course-title { flex-wrap: wrap; gap: 6px 12px; }
+.required-course-section .required-course-title span { color: #52675a; font-size: 12px; }
+.primary-course-policy { margin-bottom: 10px; color: #40574a; font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.primary-course-policy p { margin: 4px 0; }
+.primary-course-policy .graduation-source { display: inline-flex; align-items: center; gap: 3px; }
 
 .required-course-title { display: flex; margin-bottom: 12px; align-items: center; justify-content: space-between; }
 .required-course-title > div { display: flex; flex-direction: column; gap: 3px; }
@@ -909,13 +1129,18 @@
   font-size: 10px;
   line-height: 1.3;
 }
-.required-course-grid > span small { margin-left: auto; flex: 0 0 auto; color: #98a09b; font-size: 8px; }
+.graduation-source { color: #17663b; font-size: 12px; padding: 5px 2px; }
+.graduation-ask { display: block; border: 0; background: none; color: #17663b; font-size: 12px; padding: 6px 2px; }
+.required-course-section h4 { margin: 16px 0 8px; font-size: 12px; }
+.required-course-grid > span small { display: block; margin-top: 4px; color: #69786e; font-size: 9px; }
+.required-course-grid > span > span { overflow-wrap: anywhere; }
+.required-course-grid button { margin-left: auto; flex: none; padding: 7px; border: 0; border-radius: 7px; color: #146338; background: #e1f3e8; font-size: 11px; font-weight: 700; }
 .required-course-grid i { display: grid; width: 17px; height: 17px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #dfe4e1; font-style: normal; }
 .required-course-grid > span.is-completed { color: #096f2d; background: #eaf7ed; font-weight: 700; }
 .required-course-grid > span.is-completed i { color: #fff; background: #159443; }
 .required-course-empty { margin: 0; padding: 13px; border-radius: 11px; color: #818b85; background: #f5f7f6; font-size: 10px; line-height: 1.5; text-align: center; }
 .liberal-curriculum-section { margin-top: 15px; padding: 17px; border: 1px solid #e2e8e4; border-radius: 18px; }
-.liberal-curriculum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.liberal-curriculum-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .liberal-curriculum-grid article { min-width: 0; padding: 13px; border-radius: 14px; background: #f5f7f6; }
 .liberal-area-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .liberal-area-heading > span { display: flex; min-width: 0; align-items: center; gap: 7px; }
@@ -945,7 +1170,9 @@
 .liberal-curriculum-grid article.is-completed .liberal-area-heading i { color: #fff; background: #159443; }
 .liberal-curriculum-grid article.is-completed .liberal-area-heading b { color: #0a7c33; }
 .liberal-curriculum-grid article.is-completed .liberal-area-track span { background: #159443; }
-.graduation-notice { margin: 14px 2px 0; color: #969e99; font-size: 9px; line-height: 1.55; }
+.graduation-notice { margin: 10px 2px; color: #53615a; font-size: 11px; line-height: 1.55; }
+.grade-calculator-modal > .graduation-notice { margin: 8px 5% 12px; padding: 10px 12px; background:#f3f8f5; border-radius: 10px; font-size:12px; }
+.grade-course-list article small.repeat-excluded { color:#246b50; font-weight:600; }
 .graduation-empty { padding: 50px 20px; border-radius: 18px; background: #f5f7f6; text-align: center; }
 .graduation-empty strong { font-size: 14px; }
 .graduation-empty p { margin: 8px 0 0; color: #8a938d; font-size: 11px; }
@@ -954,14 +1181,14 @@
   from { opacity: 0; transform: translateY(12px) scale(.98); }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px) and (hover: none), (max-width: 640px) and (pointer: coarse) {
   .schedule-page { padding: 13px 12px 12px; }
   .schedule-page-header { padding: 0 4px; }
   .timetable-shell { width: 100%; overflow: hidden; border-radius: 16px; }
   .timetable-grid {
     width: 100%;
     min-width: 0;
-    grid-template-columns: 27px repeat(5, minmax(0, 1fr));
+    grid-template-columns: 27px repeat(var(--schedule-days, 5), minmax(0, 1fr));
     grid-template-rows: 27px repeat(18, minmax(0, 1fr));
   }
   .timetable-day-header { font-size: 11px; }
@@ -989,16 +1216,15 @@
   .graduation-view { padding-right: 18px; padding-left: 18px; }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 420px) and (hover: none), (max-width: 420px) and (pointer: coarse) {
   .schedule-page { padding: 10px 9px 9px; }
   .schedule-page-header { margin-bottom: 9px; }
-  .schedule-term-picker select { max-width: 190px; padding-right: 20px; font-size: 20px; }
   .schedule-header-actions { gap: 5px; }
   .schedule-header-actions button { width: 37px; height: 37px; border-radius: 12px; }
   .schedule-header-actions svg { width: 20px; height: 20px; }
 
   .timetable-grid {
-    grid-template-columns: 24px repeat(5, minmax(0, 1fr));
+    grid-template-columns: 24px repeat(var(--schedule-days, 5), minmax(0, 1fr));
     grid-template-rows: 24px repeat(18, minmax(0, 1fr));
   }
   .timetable-day-header { font-size: 10px; }
@@ -1058,24 +1284,20 @@
   .course-form-modal .schedule-form-wide { grid-column: 1 / -1; }
   .course-form-modal input,
   .course-form-modal select { height: 43px; }
+}
 
-  .grade-summary { margin: 3px 14px 17px; padding: 13px 9px; gap: 7px; }
+@media (max-width: 420px) {
+  .grade-summary { margin: 3px 14px 17px; padding: 13px 12px; gap: 9px; }
   .calculator-view-tabs { margin: 0 14px 15px; }
   .calculator-view-tabs button { height: 38px; font-size: 12px; }
-  .grade-summary strong { font-size: 18px; }
-  .grade-summary span,
-  .grade-summary small { font-size: 9px; }
+  .grade-summary strong { font-size: 20px; }
   .grade-term-tabs { margin: 0 14px 16px; }
   .term-grade-heading { padding: 0 14px 13px; }
   .term-grade-heading h3 { font-size: 17px; }
   .term-grade-heading > button { padding: 9px 10px; }
-  .grade-add-form { margin: 0 14px 16px; padding: 13px; grid-template-columns: 1fr; }
-  .grade-add-form label,
-  .grade-add-wide { grid-column: 1; }
+  .grade-add-form { margin: 0 14px 16px; padding: 13px; gap: 10px 8px; }
   .grade-course-list { padding: 0 14px 20px; }
-  .grade-course-list article { grid-template-columns: minmax(0, 1fr) 64px 28px; gap: 6px; }
   .grade-course-list article strong { font-size: 12px; }
-  .grade-course-list select { height: 35px; }
   .graduation-view { padding: 0 14px 20px; }
   .graduation-status-card { padding: 16px; }
   .graduation-status-card strong { font-size: 26px; }
@@ -1089,32 +1311,8 @@
   .liberal-curriculum-grid p { min-height: 0; }
 }
 
-@media (max-width: 375px) and (max-height: 700px) {
-  .schedule-modal-overlay {
-    top: 0;
-    bottom: auto;
-    height: 100vh;
-    height: 100dvh;
-    padding: 0;
-    align-items: stretch;
-  }
-
-  .schedule-modal {
-    width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    max-height: none;
-    border-radius: 0;
-  }
-
-  .schedule-modal-stop {
-    width: 100%;
-    height: 100dvh;
-    max-height: none;
-  }
-
-  .catalog-browser-modal { height: 100dvh; max-height: none; border-radius: 0; }
-
+@media (max-width: 375px) and (max-height: 700px) and (hover: none),
+  (max-width: 375px) and (max-height: 700px) and (pointer: coarse) {
   .schedule-modal > header {
     padding: max(11px, env(safe-area-inset-top)) 13px 8px;
   }
@@ -1146,3 +1344,128 @@
   .schedule-primary-button,
   .schedule-delete-button { height: 43px; }
 }
+
+/* Keep one scrollable time grid and size dialogs against the actual tab area. */
+.schedule-page .timetable-shell { overflow: auto; overscroll-behavior: contain; scrollbar-width:thin; }
+.schedule-page .timetable-grid { position:relative; min-width: 272px; }
+.schedule-page .timetable-grid.with-saturday { min-width: 323px; }
+.timetable-corner,.timetable-day-header { position:sticky; top:0; z-index:5; }
+.timetable-grid .timetable-course { position:absolute; left:1px; right:1px; min-height:0; margin:0; padding:3px; gap:2px; justify-content:flex-start; color:white; }
+.timetable-grid .timetable-course strong { flex:0 1 auto; margin-bottom:auto; min-height:0; font-size:11px; line-height:14px; overflow:hidden; word-break:break-all; display:-webkit-box; -webkit-box-orient:vertical; }
+.timetable-grid .timetable-course :is(small,span) { display:block; width:100%; flex:none; font-size:10px; line-height:13px; white-space:nowrap; opacity:1; }
+.timetable-grid .timetable-course { container-type:inline-size; }
+.timetable-grid .timetable-course small {
+  white-space:normal;
+  word-break:break-all;
+  overflow-wrap:anywhere;
+  font-size:clamp(8px,20cqi,10px);
+  line-height:1.15;
+  letter-spacing:-.035em;
+  font-weight:650;
+}
+.timetable-grid .timetable-course small b { display:inline-block; font-size:10px; font-weight:800; }
+.timetable-grid .course-color-0 { background:#365e98; }
+.timetable-grid .course-color-1 { background:#157469; }
+.timetable-grid .course-color-2 { background:#905912; }
+.timetable-grid .course-color-3 { background:#7054a2; }
+.timetable-grid .course-color-4 { background:#ab5148; }
+.timetable-grid .course-color-5 { background:#4e7136; }
+@media(min-width:481px) {
+  .timetable-grid .timetable-course strong { font-size:12px; line-height:15px; }
+}
+.schedule-page .schedule-modal-overlay { inset-block:0; height:auto; align-items:center; padding:clamp(8px,2.6vw,18px); }
+.schedule-page .schedule-modal-stop { height:100%; max-height:820px; min-height:0; }
+.schedule-page .schedule-modal { max-height:100%; overscroll-behavior:contain; }
+.schedule-modal-stop .catalog-browser-modal { height:100%; }
+.schedule-page .schedule-modal > header { padding:16px 18px 10px; }
+.schedule-page .schedule-modal > header h2 { font-size:19px; word-break:keep-all; }
+.schedule-modal .grade-course-list article strong { white-space:normal; line-height:1.45; }
+.grade-undo { position:sticky; bottom:8px; margin:0 14px 14px; box-shadow:0 3px 16px #1b31281c; background:#edf7f2; padding:10px; font-size:13px; display:flex; align-items:center; justify-content:space-between; border-radius:10px; }
+.grade-undo button { flex:none; color:#075d43; padding:8px; font-weight:800; border:0; background:none; }
+.schedule-page .grade-preview-card { padding:11px 12px; grid-template-columns:minmax(0,1.35fr) 1fr 1fr 16px; gap:6px; }
+.schedule-page .grade-preview-card > span:first-child { display:flex; }
+.schedule-page .grade-preview-card b { color:#076343; }
+.schedule-page .grade-preview-card em { color:#526660; font-size:11px; }
+@media(max-width:460px) {
+  .schedule-page { padding:12px; }
+  .schedule-page .grade-preview-card > span small { display:none; }
+  .schedule-page .grade-preview-card strong { font-size:13px; white-space:nowrap; }
+  .schedule-page .grade-preview-card b { font-size:17px; }
+  .schedule-page .catalog-toolbar { grid-template-columns:1fr; padding:0 15px 10px; gap:7px; }
+  .schedule-page .catalog-toolbar select,.schedule-page .catalog-search { font-size:14px; height:39px; }
+  .schedule-page .catalog-search input { font-size:14px; }
+  .schedule-page .course-form-modal form { padding:6px 14px 16px; gap:12px 8px; }
+  .schedule-page .course-meeting-row { grid-template-columns:1fr 1fr; padding:9px; }
+  .schedule-page .course-meeting-row label:first-child { grid-column:1 / -1; }
+  .schedule-page .course-meeting-row select { font-size:14px; padding-inline:7px; }
+  .schedule-page .grade-course-list { padding:0 14px 18px; }
+  .schedule-page .schedule-modal > header { padding:13px 14px; }
+  .schedule-page .schedule-modal > header button { font-size:13px; }
+}
+.catalog-stage { height:100%; width:100%; min-height:0; min-width:0; }
+.grade-confirm {
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  padding:14px;
+  gap:10px;
+  border-radius:16px;
+  background:var(--campus-bg);
+}
+.grade-confirm strong { grid-column:1/-1; }
+.grade-confirm button { min-height:42px; background:white; border:0; color:#41514a; border-radius:12px; font-weight:650; font-size:14px; }
+.grade-confirm button:last-child { background:#b53736; color:white; }
+.schedule-page .schedule-header-actions button { background:var(--campus-accent); color:white; border:none; box-shadow:none; width:44px; height:44px; }
+.schedule-page .schedule-term-picker select { font-size:clamp(18px,6.1vw,26px); }
+.schedule-page :is(.timetable-shell,.grade-preview-card,.timeless-course-section) { border-color:#edf1ef; box-shadow:0 2px 6px #19413205; }
+.schedule-page .grade-summary { background:var(--campus-bg); border-radius:20px; }
+.schedule-page .grade-summary strong { color:var(--campus-accent); font-weight:760; }
+.schedule-page .grade-summary :is(span,small),.grade-course-list article small,.schedule-page .grade-preview-card em { color:var(--campus-muted); }
+.schedule-page .grade-course-list article strong { font-weight:670; font-size:14px; overflow-wrap:anywhere; }
+.schedule-page .grade-term-tabs button { font-weight:650; font-size:14px; }
+.schedule-page .grade-term-tabs button.is-active { background:var(--campus-accent); }
+.schedule-page .grade-course-list .seasonal-note { font-size:12px; font-weight:650; color:var(--campus-accent); }
+.schedule-page .timeless-course-list small { font-size:12px; }
+.schedule-page .timeless-course-list strong,.schedule-page .timeless-course-section-title strong { font-size:13px; }
+.schedule-page .grade-preview-card { min-height:68px; }
+@media(max-width:480px) {
+  .schedule-page .schedule-modal-overlay { padding:8px; }
+  .schedule-page .schedule-modal { border-radius:22px; }
+  .schedule-page .grade-regular-terms { scrollbar-width:none; }
+  .schedule-page .grade-term-tabs button { font-size:13px; }
+  .schedule-page .grade-preview-card em { font-size:12px; }
+}
+/* The calculator can be narrow even in a desktop browser. */
+.liberal-curriculum-section, .required-course-section { padding: 14px; }
+.liberal-curriculum-grid p { min-height:0; font-size:13px; color:#445b4e; }
+.liberal-area-heading { flex-wrap:wrap; }
+.liberal-area-heading strong, .liberal-area-heading b { font-size:15px; }
+.liberal-area-heading small, .liberal-area-criteria small { font-size:12px; color:#53665a; }
+.liberal-area-criteria strong, .liberal-area-criteria b { font-size:13px; }
+.liberal-area-criteria strong { white-space:normal; overflow-wrap:anywhere; }
+.liberal-area-criteria em, .liberal-area-tags span { font-size:12px; line-height:1.5; color:#3c5447; }
+.required-course-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%, 210px), 1fr)); }
+.required-course-grid > span { font-size:14px; }
+.required-course-grid > span small { font-size:12px; line-height:1.4; }
+.required-course-grid button { min-height:38px; font-size:13px; padding:8px 11px; }
+.graduation-view .graduation-notice, .selected-catalog-course > em { color:#40574a; font-size:13px; line-height:1.55; }
+
+.transfer-box,.department-note,.campus-notice {
+  border:1px solid #dce9e2; border-radius:16px; padding:14px; background:#f6fbf8; margin:12px 0;
+  color:#274e3e; font-size:13px; line-height:1.55; word-break:keep-all; overflow-wrap:anywhere;
+}
+.transfer-box > button { display:flex; width:100%; justify-content:space-between; text-align:left; font-weight:700; }
+.transfer-box > button > span { display:flex; flex:none; align-items:center; margin-left:5px; white-space:nowrap; }
+.transfer-box form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.transfer-box :is(strong,p,.transfer-wide,form > div) { grid-column:1/-1; margin:0; }
+.transfer-box label { display:grid; gap:5px; font-weight:600; }
+.transfer-box :is(input,select) { display:block; width:100%; min-width:0; padding:10px; border-radius:10px; border:1px solid #c9ded2; color:#1a3228; background:white; font:inherit; }
+.transfer-box a,.department-note a { color:#085f43; font-weight:700; display:inline-block; margin-top:8px; }
+.transfer-box > p,.department-note p { margin:8px 0 0; font-size:12px; }
+.department-note summary { margin-top:10px; color:#085f43; font-weight:700; cursor:pointer; }
+.department-note button { max-width:100%; margin:2px 4px 2px 0; text-align:left; }
+.transfer-box form>div { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
+.transfer-box button,.department-note button,.campus-notice button {
+  border:none; padding:9px 12px; color:#11583d; background:#e4f3eb; cursor:pointer; font:inherit; font-weight:700; border-radius:9px;
+}
+.transfer-box form button[type=submit] { color:#fff; background:#087646; }

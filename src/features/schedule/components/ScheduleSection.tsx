@@ -1,101 +1,109 @@
+import { ChevronRight, Plus } from 'lucide-react'
+import { useBackLayer } from '../../../shared/utils/appHistory'
+import { CampusContext, useScheduleSettings } from '../../../shared/api/campus'
 import { useEffect, useMemo, useState } from 'react'
 import CourseFormModal from './CourseFormModal'
 import GradeCalculator from './GradeCalculator'
-import { academicTerms, currentAcademicTerm, formatAcademicTerm } from '../constants/academicTerms'
+import { academicTermsFor, currentAcademicTerm, formatAcademicTerm } from '../constants/academicTerms'
 import { getScheduleStorageKey, loadScheduleCourses } from '../utils/scheduleStorage'
-import { getCourseMeetings } from '../utils/courseMeetings'
-import type { AcademicTerm, CourseDay, CourseGrade, ScheduleCourse } from '../types/schedule'
+import { useProgramSync } from '../services/useProgramUpdates'
+import { correctCatalogCourse, getCourseMeetings, gradeOnly, isTimelessOnline, needsCatalogCorrection } from '../utils/courseMeetings'
+import type { AcademicTerm, CourseDay, ScheduleCourse } from '../types/schedule'
 import type { CatalogSemester } from '../types/courseCatalog'
 import { loadCourseCatalog } from '../services/courseCatalog'
+import { useGraduation } from '../services/useGraduation'
+import { defaultCurriculum } from '../utils/curriculum'
+import { summarizeGrades } from '../utils/earnedCredits'
+import type { Navigate, ScheduleView } from '../../../shared/types/navigation'
+import '../schedule.css'
 
 type ScheduleSectionProps = {
+  initialView?: ScheduleView
+  initialTerm?: AcademicTerm
+  navigate: Navigate
   userId: number
   department: string
   studentNumber: string
 }
 
-const weekdays: CourseDay[] = ['월', '화', '수', '목', '금']
-const gradePoints: Record<CourseGrade, number | null> = {
-  'A+': 4.5, A0: 4, 'B+': 3.5, B0: 3, 'C+': 2.5,
-  C0: 2, 'D+': 1.5, D0: 1, F: 0, P: null,
+const days: CourseDay[] = ['월', '화', '수', '목', '금', '토']
+function minutesFrom(time: string, hour:number) {
+  const [h,m]=time.split(':').map(Number)
+  return (h-hour)*60+m
 }
-function timeToSlot(time: string, startHour: number, slotCount: number) {
-  const [hour, minute] = time.split(':').map(Number)
-  return Math.max(0, Math.min(slotCount, Math.round(((hour - startHour) * 60 + minute) / 30)))
-}
-
-function calculateGpa(courses: ScheduleCourse[]) {
-  const targets = courses.filter(
-    (course): course is ScheduleCourse & { grade: CourseGrade } =>
-      Boolean(course.grade) && gradePoints[course.grade as CourseGrade] !== null,
-  )
-  const credits = targets.reduce((sum, course) => sum + course.credits, 0)
-  if (!credits) return '0.00'
-  const total = targets.reduce((sum, course) => sum + (gradePoints[course.grade] ?? 0) * course.credits, 0)
-  return (total / credits).toFixed(2)
+function RoomLabel({ room }: { room: string }) {
+  const parts = room.trim().match(/^(.+?)\s+([A-Za-z]?\d{1,4}(?:-\d+)?호?)$/)
+  return <small>{parts ? <>{parts[1]} <b>{parts[2]}</b></> : room}</small>
 }
 
-function ScheduleSection({ userId, department, studentNumber }: ScheduleSectionProps) {
-  const storageKey = getScheduleStorageKey(userId)
-  const [courses, setCourses] = useState<ScheduleCourse[]>(() => loadScheduleCourses(userId))
-  const [selectedTerm, setSelectedTerm] = useState<AcademicTerm>(currentAcademicTerm)
-  const [modal, setModal] = useState<'course' | 'calculator' | null>(null)
+function ScheduleSection({ initialView, initialTerm, navigate, userId, department, studentNumber }: ScheduleSectionProps) {
+  useProgramSync()
+  const settings = useScheduleSettings(userId)
+  const [courses, setCourses] = useState(() => loadScheduleCourses(userId))
+  useEffect(() => {
+    localStorage.setItem(getScheduleStorageKey(userId), JSON.stringify(courses))
+  }, [courses, userId])
+  const terms = useMemo(() => academicTermsFor(studentNumber), [studentNumber])
+  const [chosenTerm, setSelectedTerm] = useState<AcademicTerm>(initialTerm ?? currentAcademicTerm)
+  const selectedTerm = terms.includes(chosenTerm) ? chosenTerm : terms[0]
+  const [modal, setModal] = useState<ScheduleView | null>(initialView ?? null)
   const [editingCourse, setEditingCourse] = useState<ScheduleCourse | undefined>()
 
+  const [catalogError, setCatalogError] = useState(false)
+  const [fromLink, setFromLink] = useState(Boolean(initialView))
+  const closeModal = () => {
+    if (fromLink) { history.back(); return }
+    setEditingCourse(undefined)
+    setModal(null)
+  }
+  useBackLayer(Boolean(modal) && !fromLink, closeModal)
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(courses))
-  }, [courses, storageKey])
-
-  useEffect(() => {
-    const missingAreas = courses.filter((course) => course.category === 'liberal' && !course.liberalArea && course.catalogId && course.sourceSemester)
-    if (!missingAreas.length) return
+    const pending = courses.filter(needsCatalogCorrection)
+    if (!pending.length) return
     let active = true
-    const semesters = [...new Set(missingAreas.map((course) => course.sourceSemester as CatalogSemester))]
-    Promise.all(semesters.map((semester) => loadCourseCatalog(semester)))
-      .then((payloads) => {
-        if (!active) return
-        const areas = new Map(payloads.flatMap((payload) => payload.courses.map((course) => [course.id, course.area] as const)))
-        setCourses((current) => {
-          let changed = false
-          const next = current.map((course) => {
-            const area = course.catalogId ? areas.get(course.catalogId) : ''
-            if (!area || course.liberalArea) return course
-            changed = true
-            return { ...course, liberalArea: area }
-          })
-          return changed ? next : current
-        })
-      })
-      .catch(() => undefined)
+    const semesters = [...new Set(pending.map((course) => course.sourceSemester as CatalogSemester))]
+    Promise.allSettled(semesters.map(loadCourseCatalog)).then((results) => {
+      if (!active) return
+      setCatalogError(results.some((result) => result.status === 'rejected'))
+      const originals = new Map(results.flatMap((result) => result.status === 'fulfilled'
+        ? result.value.courses.map((course) => [course.id, course] as const) : []))
+      const next = courses.map((course) => correctCatalogCourse(course, originals.get(course.catalogId ?? '')))
+      if (next.some((course, i) => course !== courses[i])) setCourses(current => current === courses ? next : current)
+    })
     return () => { active = false }
   }, [courses])
 
-  const earnedCredits = useMemo(
-    () => courses.filter((course) => course.grade && course.grade !== 'F').reduce((sum, course) => sum + course.credits, 0),
-    [courses],
-  )
+  const { transfer, curriculum } = settings
+  const graduation = useGraduation(courses, curriculum ?? defaultCurriculum(department, studentNumber), transfer, modal !== null)
+  const { credits, gpa } = useMemo(() => summarizeGrades(courses), [courses])
+  const earnedCredits = (transfer?.total ?? 0) + credits
   const timetableEntries = courses
-    .filter((course) => course.term === selectedTerm && course.detail !== '이러닝')
+    .filter((course) => course.term === selectedTerm && !isTimelessOnline(course))
     .flatMap((course, courseIndex) => getCourseMeetings(course)
-      .filter((meeting) => weekdays.includes(meeting.day))
+      .filter((meeting) => days.includes(meeting.day))
       .map((meeting, meetingIndex) => ({ course, courseIndex, meeting, meetingIndex })))
-  const timelessCourses = courses.filter((course) => course.term === selectedTerm && course.detail === '이러닝')
+  const weekdays = timetableEntries.some(({ meeting }) => meeting.day === '토') ? days : days.slice(0, 5)
+  const timelessCourses = courses.filter((course) => course.term === selectedTerm && isTimelessOnline(course))
   const timetableStartHour = Math.min(9, ...timetableEntries.map(({ meeting }) => Number(meeting.startTime.slice(0, 2))))
   const timetableEndHour = Math.max(18, ...timetableEntries.map(({ meeting }) => Math.ceil(Number(meeting.endTime.slice(0, 2)) + Number(meeting.endTime.slice(3, 5)) / 60)))
   const timetableSlotCount = Math.max(18, (timetableEndHour - timetableStartHour) * 2)
 
-  const updateGrade = (courseId: string, grade: CourseGrade | undefined) => {
-    setCourses((current) => current.map((course) => course.id === courseId ? { ...course, grade } : course))
+  const saveCourse = (course: ScheduleCourse) => {
+    setCourses(current => current.some(item => item.id === course.id)
+      ? current.map(item => item.id === course.id ? course : item)
+      : [...current, course])
+    setSelectedTerm(course.term)
   }
 
   return (
+    <CampusContext.Provider value={settings}>
     <section className="schedule-page">
       <header className="schedule-page-header">
         <div>
           <label className="schedule-term-picker">
             <span className="sr-only">시간표 학기 선택</span>
             <select value={selectedTerm} onChange={(event) => setSelectedTerm(event.target.value as AcademicTerm)}>
-              {[...academicTerms].reverse().map((term) => <option value={term} key={term}>{formatAcademicTerm(term)}</option>)}
+              {terms.map((term) => <option value={term} key={term}>{formatAcademicTerm(term)}</option>)}
             </select>
           </label>
         </div>
@@ -108,16 +116,16 @@ function ScheduleSection({ userId, department, studentNumber }: ScheduleSectionP
             }}
             aria-label="시간표 추가"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          <button type="button" onClick={() => setModal('calculator')} aria-label="학점 계산기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM8 7h8M8 11h2M14 11h2M8 15h2M14 15h2" /></svg>
+            <Plus size={24} aria-hidden="true"/>
           </button>
         </div>
       </header>
+      {catalogError && courses.some(needsCatalogCorrection) && (
+        <p className="schedule-save-notice" role="alert">일부 강의의 시간과 이수 구분을 확인하지 못했어요.</p>
+      )}
 
       <div className="timetable-shell">
-        <div className="timetable-grid" style={{ gridTemplateRows: `30px repeat(${timetableSlotCount}, minmax(0, 1fr))` }}>
+        <div className={`timetable-grid${weekdays.length === 6 ? ' with-saturday' : ''}`} style={{ minHeight: 30 + timetableSlotCount*34, gridTemplateRows: `30px repeat(${timetableSlotCount}, minmax(0, 1fr))` }}>
           <div className="timetable-corner" />
           {weekdays.map((day, index) => (
             <div className="timetable-day-header" style={{ gridColumn: index + 2 }} key={day}>{day}</div>
@@ -131,27 +139,30 @@ function ScheduleSection({ userId, department, studentNumber }: ScheduleSectionP
             </time>
           ))}
           {timetableEntries.map(({ course, courseIndex, meeting, meetingIndex }) => {
-            const startSlot = timeToSlot(meeting.startTime, timetableStartHour, timetableSlotCount)
-            const endSlot = Math.max(startSlot + 1, timeToSlot(meeting.endTime, timetableStartHour, timetableSlotCount))
+            const start = minutesFrom(meeting.startTime, timetableStartHour)
+            const duration = minutesFrom(meeting.endTime, timetableStartHour)-start
+            const total = timetableSlotCount * 30
+            const column = weekdays.indexOf(meeting.day) + 2
             return (
               <button
                 type="button"
                 className={`timetable-course course-color-${courseIndex % 6}`}
                 style={{
-                  gridColumn: weekdays.indexOf(meeting.day) + 2,
-                  gridRow: `${startSlot + 2} / ${endSlot + 2}`,
+                  gridColumn: `${column} / ${column + 1}`,
+                  gridRow: '2 / -1', top: `calc(${100*start/total}% + 1px)`,
+                  height: `calc(${100*duration/total}% - 2px)`,
                 }}
-                title={`${course.name} · ${course.professor || '담당교수 미정'} · ${meeting.room}`}
-                aria-label={`${course.name} 수업 정보 수정`}
+                title={`${course.name} · ${meeting.day} ${meeting.startTime}–${meeting.endTime} · ${course.professor || '담당교수 미정'} · ${meeting.room}`}
+                aria-label={`${course.name} · ${meeting.room} · 수업 정보 수정`}
                 onClick={() => {
                   setEditingCourse(course)
                   setModal('course')
                 }}
                 key={`${course.id}-${meetingIndex}`}
               >
-                <strong>{course.name}</strong>
-                <span>{course.professor || course.detail}</span>
-                <small>{meeting.room}</small>
+                <strong style={{ WebkitLineClamp:duration>=90 ? 3 : duration>=45 ? 2 : 1 }}>{course.name}</strong>
+                {duration >= 90 && <span>{course.professor || course.detail}</span>}
+                {duration >= 45 && <RoomLabel room={meeting.room}/>}
               </button>
             )
           })}
@@ -174,30 +185,25 @@ function ScheduleSection({ userId, department, studentNumber }: ScheduleSectionP
         </section>
       )}
 
-      <button className="grade-preview-card" type="button" onClick={() => setModal('calculator')}>
-        <span><strong>전체 학점 계산기</strong><small>전 학기 누적 성적을 확인해 보세요</small></span>
-        <span><em>누적 평점</em><b>{calculateGpa(courses)}</b><small>/ 4.5</small></span>
-        <span><em>누적 학점</em><b>{earnedCredits}</b><small>학점</small></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+      <button className="grade-preview-card" type="button" onClick={() => setModal('grades')}>
+        <span><strong>학점 계산기</strong><small>성적 · 졸업요건</small></span>
+        <span><em>누적 평점</em><b>{gpa}</b><small>/ 4.5</small></span>
+        <span><em>{transfer ? '인정 포함' : '누적 학점'}</em><b>{earnedCredits}</b><small>학점</small></span>
+        <ChevronRight size={18} aria-hidden="true"/>
       </button>
 
       {modal === 'course' && (
         <CourseFormModal
+          majorCourseNote={graduation.result?.audit.majorCourseNote}
+          userId={userId}
+          terms={terms}
           initialTerm={selectedTerm}
           initialCourse={editingCourse}
           courses={courses}
-          onClose={() => {
-            setEditingCourse(undefined)
-            setModal(null)
-          }}
+          onClose={closeModal}
           onSave={(course) => {
-            setCourses((current) => {
-              const exists = current.some((item) => item.id === course.id)
-              return exists
-                ? current.map((item) => item.id === course.id ? course : item)
-                : [...current, course]
-            })
-            setSelectedTerm(course.term)
+            setFromLink(false)
+            saveCourse(course)
             setEditingCourse(undefined)
             setModal(null)
           }}
@@ -208,19 +214,23 @@ function ScheduleSection({ userId, department, studentNumber }: ScheduleSectionP
           }}
         />
       )}
-      {modal === 'calculator' && (
+      {(modal === 'grades' || modal === 'graduation') && (
         <GradeCalculator
+          userId={userId}
+          terms={terms}
+          initialView={modal}
+          navigate={navigate}
           courses={courses}
           initialTerm={selectedTerm}
           department={department}
-          studentNumber={studentNumber}
-          onClose={() => setModal(null)}
-          onGradeChange={updateGrade}
-          onAdd={(course) => setCourses((current) => [...current, course])}
-          onDelete={(courseId) => setCourses((current) => current.filter((course) => course.id !== courseId))}
+          graduation={graduation}
+          onClose={closeModal}
+          onSave={saveCourse}
+          onDelete={(courseId) => setCourses((current) => current.filter((course) => course.id !== courseId || !gradeOnly(course)))}
         />
       )}
     </section>
+    </CampusContext.Provider>
   )
 }
 
