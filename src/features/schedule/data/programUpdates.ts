@@ -1,4 +1,5 @@
 import { graduationRequirementData as defaults, handbookSources as originals } from './graduationRequirementData.ts'
+import { validCohortWatch, watchTargets, type CohortWatch, type WatchEntry } from './cohortUpdates.ts'
 import type { RequiredMajorCourse } from '../services/requiredMajorCourses.ts'
 import type { GraduationRequirement } from '../constants/graduationRequirements.ts'
 import type { AdditionalMajorCategory } from '../constants/academicTerms.ts'
@@ -36,6 +37,7 @@ export type ProgramFeed = {
   notices: ProgramNotice[]
   selections: SelectionNotice[]
   problems: string[]
+  cohorts?: CohortWatch
 }
 
 const text = (value: unknown, limit: number) => typeof value === 'string' && value.length > 0 && value.length <= limit
@@ -89,6 +91,7 @@ export function validProgramFeed(value: unknown): value is ProgramFeed {
       data.checkedAt <= Date.now() + 300000 && array(data.books, 30) && data.books.every(validBook) &&
       new Set(data.books.map(book => book.year)).size === data.books.length &&
       array(data.problems, 100) && data.problems.every(item => text(item,120)) &&
+      (data.cohorts === undefined || validCohortWatch(data.cohorts)) &&
       array(data.selections, 100) && new Set(data.selections.map(s=>s.year+'-'+s.semester)).size === data.selections.length &&
       data.selections.every(item => year(item.year) && [1,2].includes(item.semester) &&
         official(item.url,'1740') && text(item.title,250) && typeof item.sameField === 'boolean' &&
@@ -109,6 +112,12 @@ export function validProgramFeed(value: unknown): value is ProgramFeed {
 }
 
 export let programFeed: ProgramFeed | null = null
+
+export function cohortUpdate({year,department}: {year:number; department:string}, feed=programFeed): WatchEntry | undefined {
+  const matches = (c:{year:number; department:string}) => c.year === year && c.department === department
+  return feed?.cohorts?.entries.find(matches) ??
+    (watchTargets.some(matches) ? {year,department,status:'pending'} : undefined)
+}
 export let graduationRequirementData: readonly CreditRow[] = defaults
 export let handbookSources = originals
 export let admissionYears = Object.keys(originals).map(Number).sort()
@@ -120,7 +129,8 @@ export function subscribePrograms(listener: () => void) {
 }
 
 export function applyProgramFeed(next: ProgramFeed) {
-  if (!validProgramFeed(next) || (programFeed && programFeed.checkedAt >= next.checkedAt)) return false
+  if (!validProgramFeed(next) || (programFeed && programFeed.checkedAt >= next.checkedAt) ||
+      (programFeed?.cohorts && !next.cohorts)) return false
   const books = new Map(next.books.map(book => [book.year,book]))
   graduationRequirementData = [...defaults.filter(r => !books.has(r.year)), ...next.books.flatMap(book => book.rows)]
   handbookSources = { ...originals, ...Object.fromEntries(next.books.map(book => [book.year,book.source])) }

@@ -7,6 +7,7 @@ import seed from '../server/program-seed.json' with {type:'json'}
 import { boards } from './program-boards.mjs'
 import { articles, isRelevant, parseNotices, parseSelection } from './program-notices.mjs'
 import { readAttachments, buildBook } from './program-handbooks.mjs'
+import { collectCohorts } from './program-cohorts.mjs'
 
 const id = item => Number(new URL(item.url).searchParams.get('BBS_SEQ'))
 const byNewest = (a,b) => b.date.localeCompare(a.date) || id(b)-id(a)
@@ -25,7 +26,7 @@ async function readArticles(board) {
   return list.sort(byNewest)
 }
 
-export async function collectPrograms(previous, {read=readArticles, attachments=readAttachments, targets=boards, now=Date.now()}={}) {
+export async function collectPrograms(previous, {read=readArticles, attachments=readAttachments, targets=boards, watch=collectCohorts, now=Date.now()}={}) {
   if (previous && !validProgramFeed(previous)) throw Error('이전 자료의 형식 확인 필요')
   const books = new Map(previous?.books.map(item=>[item.year,item]))
   const selections = new Map(previous?.selections.map(item=>[term(item),item]))
@@ -39,9 +40,11 @@ export async function collectPrograms(previous, {read=readArticles, attachments=
     problems.add(name)
     console.warn('[확인 필요]',name,error.message)
   }
+  const monitored = new Map()
   let successes = 0
   async function update(board) {
     const list = await read(board)
+    if (['nursing','kle'].includes(board.host)) monitored.set(board.host,list)
     if (board.menu === 590) {
       const years = new Set()
       for (const post of list) {
@@ -127,7 +130,9 @@ export async function collectPrograms(previous, {read=readArticles, attachments=
   }
   await Promise.all([run(),run()])
   if (!successes) throw Error('수집 실패. 기존 자료를 유지합니다.')
-  const data = {version:1,checkedAt:now,books:[...books.values()].sort((a,b)=>a.year-b.year),
+  const cohorts = ['nursing','kle'].every(host=>targets.some(b=>b.host===host))
+    ? await watch(previous?.cohorts,monitored,{now,warn}) : previous?.cohorts
+  const data = {version:1,checkedAt:now,...(cohorts && {cohorts}),books:[...books.values()].sort((a,b)=>a.year-b.year),
     selections:[...selections.values()].sort((a,b)=>term(a).localeCompare(term(b))),
     notices:[...notices.values()].flat().sort((a,b)=>byNewest(a,b) || a.url.localeCompare(b.url)),
     problems:[...problems].sort()}

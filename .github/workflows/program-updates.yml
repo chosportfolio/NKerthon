@@ -9,6 +9,8 @@ on:
       - 'scripts/program-*.mjs'
       - 'scripts/sync-programs.mjs'
       - 'scripts/read-program-pdf.py'
+      - 'scripts/read-cohort-document.py'
+      - 'tests/cohort-updates.test.mjs'
       - 'scripts/validate-program-feed.mjs'
       - 'scripts/handbook-tables.mjs'
       - 'server/program-seed.json'
@@ -41,7 +43,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
-      - run: python -m pip install "requests>=2.32,<3" "beautifulsoup4>=4.12,<5" "lxml>=5,<7" "pypdf>=5,<7"
+      - run: python -m pip install "requests>=2.32,<3" "beautifulsoup4>=4.12,<5" "lxml>=5,<7" "pypdf>=5,<7" "olefile==0.47"
       - name: Restore the last validated snapshot
         run: |
           mkdir -p tmp
@@ -51,7 +53,7 @@ jobs:
             git show FETCH_HEAD:programs-v1.json > tmp/program-updates.json
           fi
       - run: npm run programs:sync
-      - run: node --test tests/program-exceptions.test.mjs tests/program-updates.test.mjs
+      - run: node --test tests/program-exceptions.test.mjs tests/program-updates.test.mjs tests/cohort-updates.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: program-data
