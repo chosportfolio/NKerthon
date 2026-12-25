@@ -51,6 +51,10 @@ export function validResolution(scope: Scope, value:Resolution) {
       required > foundation && liberal >= 26
   }
   if (scope.year !== 2026 || !watchedMajors.includes(scope.department) || value.kind !== 'assessment') return false
+  return validAssessment(value)
+}
+
+export function validAssessment(value: Extract<Resolution,{kind:'assessment'}>) {
   const {options,scores} = value
   return Object.keys(value).length === 3 && Array.isArray(options) && options.length === new Set(options).size &&
     options.every(v => ['졸업논문','졸업시험','졸업작품'].includes(v)) &&

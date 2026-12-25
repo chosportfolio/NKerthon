@@ -17,7 +17,7 @@ export function readDocument(bytes) {
   return JSON.parse(p.stdout)
 }
 
-function content(html) {
+export function content(html) {
   const text=[]
   let skip=0
   const hidden=new Set(['script','style','noscript'])
@@ -32,7 +32,7 @@ function content(html) {
   return text.join('').split('\n').map(compact).filter(Boolean)
 }
 
-async function bytes(request,url,body) {
+export async function bytes(request,url,body) {
   const limit = body || url.includes('/ajaxFile/') ? 16*1024*1024 : 4*1024*1024
   const res=await request(url,{redirect:'error',signal:AbortSignal.timeout(22000),
     ...(body && {method:'POST',body:new URLSearchParams(body)})})
@@ -72,7 +72,7 @@ async function article(post,request,decode) {
   return texts.join('\n')
 }
 
-function effectiveAppendix(text,revisionDate,today) {
+export function effectiveAppendix(text,revisionDate,today) {
   // 시행 날짜와 적용 대상이 단순한 부칙만 해석한다. 졸업 학기 제한이 있으면 그 시점까지 유보한다.
   const latest = compact(text).split('부칙').at(-1)
   const dates = [...latest.matchAll(/(20\d\d)년(\d{1,2})월(?:(\d{1,2})일)?(?:부터시행|졸업(?:예정자|대상자)?부터)/g)]
@@ -84,18 +84,19 @@ function effectiveAppendix(text,revisionDate,today) {
   return Boolean(scope && when(scope)<=today)
 }
 
-function effectiveCredits(text,revisionDate,today) {
+export function effectiveCredits(text,revisionDate,today) {
   const clause=compact(text).split('부칙').at(-1).split('[별표/서식파일]')[0]
   const rule=clause.match(/(20\d\d)년(\d{1,2})월(\d{1,2})일부터시행(?:한다)?\.?$/)
   if (!rule || /단,|다만|예외|유예|소급|경과조치|적용|부터시행.*부터시행/.test(clause)) return false
   return revisionDate<=today && rule[1]+'-'+rule[2].padStart(2,'0')+'-'+rule[3].padStart(2,'0')<=today
 }
 
-async function regulation(seq,watch,request,decode,today,add,replace) {
+async function regulation(seq,watch,request,decode,today,add,replace,onLaw) {
   const html=async url=>(await bytes(request,url)).toString()
   const view=await html(lawRoot+'law/lawFullView.do?SEQ='+seq)
   const current=view.match(/<option\b[^>]*selected[^>]*value="(\d+)"[^>]*>\s*<script[^>]*>showDate\('(\d{8})'/i)
   if (!current || +current[1]<watch.revisions[seq]) throw Error('규정 판본 확인 필요')
+  let appendix
   const id=Number(current[1])
   const url=rulePage(seq,id)
   const lines=content(await html(url))
@@ -107,6 +108,7 @@ async function regulation(seq,watch,request,decode,today,add,replace) {
     if (links.length!==1) throw Error('글로컬 별표 2 확인 필요')
     const doc=decode(await bytes(request,lawRoot+'fileDown.do',{FILE_SEQ:links[0][1],FILE_TYPE:'attach'}))
     const matches=parseAppendix(doc)
+    appendix=doc
     const active=effectiveAppendix(text,dateKey(current[2]),today) &&
       /제3조\(졸업요건\).{0,190}졸업요건중1가지를충족/.test(text)
     for (const target of watchTargets.filter(t=>t.year===2026)) {
@@ -121,12 +123,13 @@ async function regulation(seq,watch,request,decode,today,add,replace) {
       if (answer) add(nurse,url,effectiveCredits(text,dateKey(current[2]),today) ? answer : 'review')
     }
   }
+  onLaw?.({seq,id,url,lines,date:dateKey(current[2]),appendix})
   watch.revisions[seq]=id
   replace('https://rule.konkuk.ac.kr/lmxsrv/law/lawFullContent.do?SEQ='+seq+'&')
 }
 
 // 각 출처를 독립적으로 재확인한다. 조회 오류나 목록에서 밀려난 공지는 이전 판정을 보존한다.
-export async function collectCohorts(previous,lists,{now=Date.now(),request=fetch,decode=readDocument,warn=()=>{}}={}) {
+export async function collectCohorts(previous,lists,{now=Date.now(),request=fetch,decode=readDocument,warn=()=>{},onLaw}={}) {
   const today=day(now)
   const watch={revisions:{...initialRevisions,...previous?.revisions}, entries:[]}
   const findings=new Map(watchTargets.map(t=>[t.department,[]]))
@@ -136,7 +139,7 @@ export async function collectCohorts(previous,lists,{now=Date.now(),request=fetc
   const replace=url=>replaced.add(url)
   const add=(target,url,result)=>findings.get(target.department).push({result,url})
   for (const seq of [193,409,410,411]) {
-    try { await regulation(seq,watch,request,decode,today,add,replace) }
+    try { await regulation(seq,watch,request,decode,today,add,replace,onLaw) }
     catch(error) {
       warn('졸업 규정 '+seq,error)
       unavailable.add(seq===193 ? 'kle' : 'nursing')

@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { readBoard } from '../server/school-board.mjs'
-import { validProgramFeed } from '../src/features/schedule/data/programUpdates.ts'
+import { allProgramRows, validProgramFeed } from '../src/features/schedule/data/programUpdates.ts'
 import { handbookSources } from '../src/features/schedule/data/graduationRequirementData.ts'
 import seed from '../server/program-seed.json' with {type:'json'}
-import { boards } from './program-boards.mjs'
+import { boards, extraBoards } from './program-boards.mjs'
+import { collectAcademic } from './program-academic.mjs'
 import { articles, isRelevant, parseNotices, parseSelection } from './program-notices.mjs'
 import { readAttachments, buildBook } from './program-handbooks.mjs'
 import { collectCohorts } from './program-cohorts.mjs'
@@ -14,15 +15,15 @@ const byNewest = (a,b) => b.date.localeCompare(a.date) || id(b)-id(a)
 const term = item => item.year+'-'+item.semester
 const known = new Set(Object.keys(handbookSources).map(Number))
 
-async function readArticles(board) {
+async function readArticles(board,search='전공') {
   const request = (url,opts) => {
-    if (board.menu === 1740 && opts.body) opts.body.set('SEARCH','전공')
+    if (board.menu === 1740 && opts.body) opts.body.set('SEARCH',search)
     return fetch(url,opts)
   }
   const fetchList = () => readBoard(board.menu,request,50,board.seq,board.host)
   const data = await fetchList().catch(fetchList)
   const list = articles(board,data.rows)
-  if (Number(data.site) !== board.site || !list.length) throw Error('공개 글 또는 게시판 식별자 확인 필요')
+  if (Number(data.site) !== board.site || (!list.length && !(board.menu===1740 && search!=='전공' && !data.rows.length))) throw Error('공개 글 또는 게시판 식별자 확인 필요')
   return list.sort(byNewest)
 }
 
@@ -41,10 +42,12 @@ export async function collectPrograms(previous, {read=readArticles, attachments=
     console.warn('[확인 필요]',name,error.message)
   }
   const monitored = new Map()
+  const posts=[], laws=[]
   let successes = 0
   async function update(board) {
     const list = await read(board)
     if (['nursing','kle'].includes(board.host)) monitored.set(board.host,list)
+    if (board.menu!==590) posts.push(...list)
     if (board.menu === 590) {
       const years = new Set()
       for (const post of list) {
@@ -131,8 +134,18 @@ export async function collectPrograms(previous, {read=readArticles, attachments=
   await Promise.all([run(),run()])
   if (!successes) throw Error('수집 실패. 기존 자료를 유지합니다.')
   const cohorts = ['nursing','kle'].every(host=>targets.some(b=>b.host===host))
-    ? await watch(previous?.cohorts,monitored,{now,warn}) : previous?.cohorts
-  const data = {version:1,checkedAt:now,...(cohorts && {cohorts}),books:[...books.values()].sort((a,b)=>a.year-b.year),
+    ? await watch(previous?.cohorts,monitored,{now,warn,onLaw:law=>laws.push(law)}) : previous?.cohorts
+  const publishedBooks=[...books.values()].sort((a,b)=>a.year-b.year)
+  let academic=previous?.academic
+  if(targets===boards && read===readArticles) {
+    const general=boards.find(b=>b.menu===1740)
+    for (const [board,search] of [...extraBoards.map(b=>[b,'']), ...['','수강신청','졸업','대체','학칙'].map(q=>[general,q])]) {
+      try {posts.push(...await read(board,search))}
+      catch(e) {warn(board.department+' '+board.menu+' '+search,e)}
+    }
+    academic=await collectAcademic(academic,{posts,rows:allProgramRows(publishedBooks),laws,now,warn})
+  }
+  const data = {version:1,checkedAt:now,...(cohorts && {cohorts}),...(academic && {academic}),books:publishedBooks,
     selections:[...selections.values()].sort((a,b)=>term(a).localeCompare(term(b))),
     notices:[...notices.values()].flat().sort((a,b)=>byNewest(a,b) || a.url.localeCompare(b.url)),
     problems:[...problems].sort()}

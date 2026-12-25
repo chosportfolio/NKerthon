@@ -1,4 +1,5 @@
 import { graduationRequirementData as defaults, handbookSources as originals } from './graduationRequirementData.ts'
+import { validAcademicData, type AcademicData } from './academicUpdates.ts'
 import { validCohortWatch, watchTargets, type CohortWatch, type WatchEntry } from './cohortUpdates.ts'
 import type { RequiredMajorCourse } from '../services/requiredMajorCourses.ts'
 import type { GraduationRequirement } from '../constants/graduationRequirements.ts'
@@ -38,6 +39,7 @@ export type ProgramFeed = {
   selections: SelectionNotice[]
   problems: string[]
   cohorts?: CohortWatch
+  academic?: AcademicData
 }
 
 const text = (value: unknown, limit: number) => typeof value === 'string' && value.length > 0 && value.length <= limit
@@ -83,6 +85,11 @@ function validCreditNotice(item: ProgramNotice, books: ProgramBook[]) {
   return !rule || item.credits <= rule.majorTotal
 }
 
+export function allProgramRows(books:ProgramBook[]) {
+  const years = new Set(books.map(b=>b.year))
+  return [...defaults.filter(row=>!years.has(row.year)),...books.flatMap(b=>b.rows)]
+}
+
 // 같은 검증을 수집 단계, 서버 저장 전, 브라우저 적용 전에 각각 수행한다.
 export function validProgramFeed(value: unknown): value is ProgramFeed {
   const data = value as ProgramFeed
@@ -92,6 +99,7 @@ export function validProgramFeed(value: unknown): value is ProgramFeed {
       new Set(data.books.map(book => book.year)).size === data.books.length &&
       array(data.problems, 100) && data.problems.every(item => text(item,120)) &&
       (data.cohorts === undefined || validCohortWatch(data.cohorts)) &&
+      (data.academic === undefined || validAcademicData(data.academic,allProgramRows(data.books))) &&
       array(data.selections, 100) && new Set(data.selections.map(s=>s.year+'-'+s.semester)).size === data.selections.length &&
       data.selections.every(item => year(item.year) && [1,2].includes(item.semester) &&
         official(item.url,'1740') && text(item.title,250) && typeof item.sameField === 'boolean' &&
@@ -130,9 +138,8 @@ export function subscribePrograms(listener: () => void) {
 
 export function applyProgramFeed(next: ProgramFeed) {
   if (!validProgramFeed(next) || (programFeed && programFeed.checkedAt >= next.checkedAt) ||
-      (programFeed?.cohorts && !next.cohorts)) return false
-  const books = new Map(next.books.map(book => [book.year,book]))
-  graduationRequirementData = [...defaults.filter(r => !books.has(r.year)), ...next.books.flatMap(book => book.rows)]
+      (programFeed?.cohorts && !next.cohorts) || (programFeed?.academic && !next.academic)) return false
+  graduationRequirementData = allProgramRows(next.books)
   handbookSources = { ...originals, ...Object.fromEntries(next.books.map(book => [book.year,book.source])) }
   admissionYears = Object.keys(handbookSources).map(Number).sort()
   programFeed = next

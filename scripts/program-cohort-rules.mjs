@@ -4,7 +4,7 @@ export const compact = text => text.normalize('NFKC').replace(/\s+/g,'')
 const exams = ['졸업논문','졸업시험','졸업작품']
 const languages = ['TOEIC','iBT','IELTS','TEPS','JPT','HSK']
 const scopeYear = /(?<!\d)(?:20)?(\d\d)(?:학번|학년도?(?:이후|부터)?(?:신)?입학(?:생|자)|학년도신입생|년입학(?:생|자))/g
-const exclude = /예고|의견수렴|개정\s*\(안\)|개정안|예시|검토|폐지|취소|변경전|예정|한시|미확정|다전공|부전공|복수전공|편입|제외|예외|이전|이하|이내|학번까지|학년도까지|재입학|대학원|면제|불인정|불가|미적용|적용하지|필수아님|필수가아|아니|대신|장학|특례|자격증|중단|유예|신청기간|모의|별도|유효기간|유효한|까지제출|추가로|[~∼]/
+export const exclude = /예고|의견수렴|개정\s*\(안\)|개정안|예시|검토|폐지|취소|변경전|예정|한시|미확정|다전공|부전공|복수전공|편입|제외|예외|이전|이하|이내|학번까지|학년도까지|재입학|대학원|면제|불인정|불가|미적용|적용하지|필수아님|필수가아|아니|대신|장학|특례|자격증|중단|유예|신청기간|모의|별도|유효기간|유효한|까지제출|추가로|[~∼]/
 
 // 부분 문자열(사회복지상담심리전공) 또는 비슷한 옛 학과명은 자동 승계하지 않는다.
 function currentMajors(text) {
@@ -12,7 +12,7 @@ function currentMajors(text) {
   return watchedMajors.filter(d => names.includes(d))
 }
 
-function assessment(text) {
+export function assessment(text) {
   // 접수 및 시험 일정만 알리는 글은 요건이 아니다.
   if (!/졸업(?:요건|조건|기준|심사|인증)|필수|해야|택1|택일/.test(text)) return
   if (/및|그리고|동시|모두|전부|[+&]|초과|미만/.test(text)) return

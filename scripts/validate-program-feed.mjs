@@ -7,6 +7,12 @@ if (Buffer.byteLength(raw) > 1500000 || !validProgramFeed(data) || Date.now()-da
 }
 const summary = [
   '### 졸업 및 다전공·부전공 기준 갱신',
+  ...(data.academic ? [
+    '입학연도·학과 '+Object.values(data.academic.coverage).reduce((a,b)=>a+b,0)+'개 조합, 의과대학 규정 '+data.academic.medicine,
+    '명칭변경 '+(data.academic.workbook?.rows.length ?? 0)+'건, 추적 자료 '+data.academic.sources.length+'건',
+    '학번별 규칙 '+data.academic.sources.flatMap(s=>s.rules).filter(r=>r.value.kind!=='review').length+'건',
+    ...data.academic.sources.filter(s=>s.review).slice(0,50).map(s=>'- [원문 대조 필요 · '+s.date+']('+s.url+')'),
+  ] : []),
   ...(data.cohorts ? [
     '규정 판본 '+Object.entries(data.cohorts.revisions).map(([s,r])=>s+' / '+r).join(', '),
     ...data.cohorts.entries.map(c=>'- '+c.year+' '+c.department+' · '+
